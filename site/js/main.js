@@ -1,7 +1,7 @@
 // Menus, settings and start-up. Imported last: it plugs the menus into the game and chart maker.
-import { $, el, S, KEY, app, save, show, screen, DEFAULTS, DIFF, LANES, WINDOWS, mb, mm } from './core.js';
+import { $, el, S, KEY, app, save, show, screen, DEFAULTS, DIFF, PARTS, LANES, WINDOWS, mb, mm } from './core.js';
 import { au, unlock, volumes, sync, heardAt, clicks, stopSong } from './audio.js';
-import { lib, mine, choose, loadLibrary, addFiles, remove, ready, master, mastered, pack, handOver, fileName, space, askToKeep, lengthOf } from './library.js';
+import { lib, mine, choose, partOf, diffsOf, scoreKey, loadLibrary, addFiles, remove, ready, master, mastered, pack, handOver, fileName, space, askToKeep, lengthOf } from './library.js';
 import { SOUNDTRACK } from './soundtrack.js';
 import { jobs, watch, download, cancel, resumeAll, catalog } from './downloads.js';
 import { setScene, size, PLACE_NAMES, quality } from './scene.js';
@@ -34,12 +34,14 @@ function drawMenu() {
   const s = lib.pick, q = $('find').value.trim().toLowerCase(), list = q ? lib.songs.filter(x => (x.name + ' ' + x.artist).toLowerCase().includes(q)) : lib.songs;
   $('find').hidden = lib.songs.length < 11;
   $('list').replaceChildren(...list.map(x => {
-    const n = S.stars[x.id + ':' + S.diff], b = el('button', { className: 'tape', title: x.name, onclick() { pickSong(x); } }, el('span', {}, el('b', { textContent: x.name }), el('small', { textContent: n ? n + (n > 1 ? ' stars' : ' star') : x.ost ? 'Original' : x.artist || 'Unknown artist' })));
+    const n = S.stars[scoreKey(x)], b = el('button', { className: 'tape', title: x.name, onclick() { pickSong(x); } }, el('span', {}, el('b', { textContent: x.name }), el('small', { textContent: n ? n + (n > 1 ? ' stars' : ' star') : x.ost ? 'Original' : x.artist || 'Unknown artist' })));
     b.style.setProperty('--c', shell(x)); return pressed(b, x === s);
   }));
   const on = $('list').querySelector('[aria-pressed=true]'); if (on) { const a = $('list'), o = on.offsetLeft - a.offsetLeft; if (o < a.scrollLeft || o + on.offsetWidth > a.scrollLeft + a.clientWidth) a.scrollLeft = o - 20; }
-  $('diffs').replaceChildren(...DIFF.map((n, d) => pressed(el('button', { textContent: n, disabled: !s.chart.diffs[d], onclick() { S.diff = d; save(); drawMenu(); } }), d === S.diff)));
-  const best = S.best[s.id + ':' + S.diff], notes = (s.chart.diffs[S.diff] || []).length;
+  const part = partOf(s), diffs = diffsOf(s);
+  $('parts').replaceChildren(...Object.entries(PARTS).map(([p, n]) => pressed(el('button', { textContent: n, disabled: !s.chart.parts[p], onclick() { S.part = p; pickSong(s); } }), p === part)));
+  $('diffs').replaceChildren(...DIFF.map((n, d) => pressed(el('button', { textContent: n, disabled: !diffs[d], onclick() { S.diff = d; save(); drawMenu(); } }), d === S.diff)));
+  const best = S.best[scoreKey(s)], notes = (diffs[S.diff] || []).length;
   $('nowT').textContent = s.name; $('nowA').textContent = `${s.artist || 'Unknown artist'}, ${mm(lengthOf(s))}`;
   $('nowS').textContent = `${notes} notes` + (S.rate < 1 ? `, practice at ${Math.round(S.rate * 100)}%` : best ? `, best ${best.toLocaleString()}` : '');
   $('needle').style.left = `calc(14px + (100% - 28px) * ${(lib.songs.indexOf(s) + .5) / lib.songs.length})`;
@@ -49,7 +51,7 @@ function pickSong(s) { choose(s); setScene('menu', placeOf(s)); drawMenu(); clea
 function toMenu() { stopSong(); app.state = 'menu'; app.G = null; show('menu'); pickSong(lib.pick); stayAwake(false); offerUpdate(); }
 async function start() {
   const b = $('play'); b.disabled = true; b.textContent = 'Loading…';
-  try { await unlock(); const s = lib.pick; s.buf = await ready(s); setScene('play', placeOf(s)); begin(s, s.chart.diffs[S.diff], 0, S.rate, 'play'); msg(''); }
+  try { await unlock(); const s = lib.pick, part = partOf(s), notes = diffsOf(s)[S.diff]; s.buf = await ready(s); setScene('play', placeOf(s), part === 'drums'); begin(s, notes, 0, S.rate, 'play', part); msg(''); }
   catch (e) { console.warn(e); toMenu(); msg('That song would not load. MP3 is the safest audio format.'); }
   b.disabled = false; b.textContent = 'Play';
 }
@@ -64,12 +66,12 @@ hooks.padSeen = () => { let p; try { p = [...navigator.getGamepads()].find(x => 
 const STAR = '<svg viewBox="0 0 24 24"><path d="M12 1.5l3.2 7 7.6.8-5.7 5.1 1.6 7.5L12 18l-6.7 3.9 1.6-7.5L1.2 9.3l7.6-.8z"/></svg>';
 let fixBy = 0;
 hooks.finish = G => {
-  const n = G.notes.length, p = n ? G.hit / n : 0, k = G.song.id + ':' + S.diff, full = G.rate === 1, rec = full && G.score > (S.best[k] || 0), st = starsFor(p);
+  const n = G.notes.length, p = n ? G.hit / n : 0, k = scoreKey(G.song, G.part), full = G.rate === 1, rec = full && G.score > (S.best[k] || 0), st = starsFor(p);
   if (rec) S.best[k] = G.score; if (full) S.stars[k] = Math.max(S.stars[k] || 0, st); save();
   $('endT').innerHTML = wordSvg(verdict(p)); $('stars').innerHTML = STAR.repeat(5); $('stars').setAttribute('aria-label', `${st} of 5 stars`); [...$('stars').children].forEach((x, i) => x.classList.toggle('on', i < st));
   $('endS').textContent = G.score.toLocaleString();
   const grades = Object.entries(G.grades).map(([a, b]) => `${a} ${b}`).join(', ');
-  $('endD').textContent = `${Math.round(p * 100)}% of notes hit (${G.hit} of ${n}). Longest run ${G.best}.${grades ? ' ' + grades + '.' : ''} ${G.song.name}, ${DIFF[S.diff]}${full ? '' : `, practice at ${Math.round(G.rate * 100)}%, so the score isn't kept`}.${rec ? ' New best score.' : ''}`;
+  $('endD').textContent = `${Math.round(p * 100)}% of notes hit (${G.hit} of ${n}). Longest run ${G.best}.${grades ? ' ' + grades + '.' : ''} ${G.song.name}, ${DIFF[S.diff]} ${G.part}${full ? '' : `, practice at ${Math.round(G.rate * 100)}%, so the score isn't kept`}.${rec ? ' New best score.' : ''}`;
   const w = WINDOWS[S.win], bins = new Array(21).fill(0); for (const e of G.err) bins[Math.max(0, Math.min(20, Math.round((e / w + 1) * 10)))]++; const top = Math.max(1, ...bins);
   $('bars').replaceChildren(...bins.map((v, i) => { const b = el('i', { className: i === 10 ? 'mid' : '' }); b.style.height = v / top * 100 + '%'; return b; })); $('hist').hidden = !G.err.length;
   const fps = G.ft ? Math.round(G.fr / G.ft) : 60, e = G.err.slice().sort((a, b) => a - b), med = e.length >= 20 ? Math.round(e[e.length >> 1]) : 0; fixBy = Math.abs(med) >= 12 ? med : 0;
@@ -188,7 +190,7 @@ const TABS = {
     range('off', 'Lag correction', -60, 450, 1, ms, 'Raise this if notes reach the line before you hear them. The lag test sets it for you.'),
     line(['Run lag test', 'calB', () => calStart()]),
     range('inp', 'Hit timing', -100, 200, 1, ms, "Raise this if the game says your hits are late when they look right. It doesn't move the notes."),
-    range('band', 'Band volume', 0, 1, .05, pct, '', volumes), range('gtr', 'Guitar volume', 0, 1, .05, pct, '', volumes), range('fxv', 'Missed-strum noise', 0, 1, .05, pct, '', volumes)],
+    range('band', 'Band volume', 0, 1, .05, pct, '', volumes), range('gtr', 'Your instrument', 0, 1, .05, pct, 'The part you are playing, when the song has a separate track for it.', volumes), range('fxv', 'Missed-strum noise', 0, 1, .05, pct, '', volumes)],
   Picture: [
     seg('place', 'Scenery', [['auto', 'Match the song'], ...PLACE_NAMES.map(([k, n]) => [k, n.split(',')[0]])], '', () => setScene('menu', placeOf(lib.pick))),
     seg('qual', 'Sharpness', [['auto', 'Automatic'], ['low', 'Save battery'], ['high', 'Always full']], 'Automatic softens the picture only if the device falls behind.', () => size()),
@@ -200,8 +202,8 @@ const TABS = {
     { draw() { const f = el('div', { id: 'frets' }, ...LANES.map(c => { const i = el('i'); i.style.setProperty('--c', c); return i; })); lit.mask = 0; lit.on = m => [...f.children].forEach((x, i) => x.classList.toggle('on', !!(m >> i & 1))); let p; try { p = [...navigator.getGamepads()].find(x => x); } catch {}
       return [el('p', { className: 'lab', textContent: p ? 'Guitar connected. Press its frets to test them.' : 'Connect a guitar and press any button on it, or test the frets with the keyboard.' }), f]; } },
     line(['Map guitar buttons', 'mapB', () => { document.activeElement.blur(); lit.on = null; mapping = { i: 0, got: {} }; hooks.mapGot = mapGot; restPad(); $('mapM').textContent = MAPHELP; show('map'); mapStep(); }], ['Reset buttons', 'mapR', () => { setBind(null); drawSet(); }]),
-    { draw: () => [el('p', { textContent: (S.keystrum ? 'Keyboard: hold F1 to F5 or A S D F G for the frets and strum with Enter or Space.' : 'Keyboard: F1 to F5 or A S D F G play the notes. No strumming needed.') + ' Shift is star power and Esc pauses. If your F keys change the volume or brightness, use the letters, or turn on Fn Lock. On a touch screen, tap the lanes.' })] },
-    line(['Put every setting back to normal', 'dflt', function () { if (this.textContent !== 'Sure? Scores and songs stay') { this.textContent = 'Sure? Scores and songs stay'; return; } for (const k in DEFAULTS) if (!['best', 'stars', 'last', 'diff', 'bind'].includes(k)) S[k] = Array.isArray(DEFAULTS[k]) ? [...DEFAULTS[k]] : DEFAULTS[k]; save(); volumes(); size(); drawSet(); }])],
+    { draw: () => [el('p', { textContent: (S.keystrum ? 'Keyboard: hold F1 to F5 or A S D F G for the frets and strum with Enter or Space.' : 'Keyboard: F1 to F5 or A S D F G play the notes. No strumming needed.') + ' Shift is star power and Esc pauses. If your F keys change the volume or brightness, use the letters, or turn on Fn Lock. On a touch screen, tap the lanes.' }), el('p', { textContent: 'Drums: F1 to F4 or A S D F hit the pads, and Space or Enter is the kick. On a touch screen the kick is the lane on the right. On a guitar, strum for the kick. On a drum kit, hit the pad of the same colour.' })] },
+    line(['Put every setting back to normal', 'dflt', function () { if (this.textContent !== 'Sure? Scores and songs stay') { this.textContent = 'Sure? Scores and songs stay'; return; } for (const k in DEFAULTS) if (!['best', 'stars', 'last', 'diff', 'part', 'bind'].includes(k)) S[k] = Array.isArray(DEFAULTS[k]) ? [...DEFAULTS[k]] : DEFAULTS[k]; save(); volumes(); size(); drawSet(); }])],
 };
 let tab = 'Play';
 function drawSet() {
@@ -237,6 +239,6 @@ show('menu'); drawMenu(); setScene('menu', placeOf(lib.pick)); requestAnimationF
 loadLibrary().then(() => {
   pickSong(lib.pick); resumeAll(); askToKeep();
   // Record the soundtrack while nobody is playing, so every built-in song opens straight away later.
-  (async () => { for (const s of SOUNDTRACK) { do await new Promise(r => setTimeout(r, 2500)); while (app.state !== 'menu'); if (s !== lib.pick) await master(s, true).catch(() => {}); } })();
+  (async () => { for (const s of SOUNDTRACK) { do await new Promise(r => setTimeout(r, 2500)); while (app.state !== 'menu'); if (s !== lib.pick) await master(s, partOf(s), true).catch(() => {}); } })();
 });
 window.__shred = { app, au, S, lib, studio: studio.studio, jobs, download, addFiles, quality, refresh, get state() { return app.state; }, get G() { return app.G; }, get now() { return app.now; }, get songs() { return lib.songs; } };

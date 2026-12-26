@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Passenger Shred</title>
-<meta name="claude:search" content="A five-fret guitar rhythm game played in the browser, styled as a 1970s road movie. Colored notes roll down a sunset highway past palm trees and the player hits them in time by touch, keyboard or guitar controller. Songs are 8-track tapes on a walnut dashboard. It has four original songs, four difficulties, lag calibration, button mapping, song storage, loads .sng, .zip, .chart and .mid songs, and turns any audio file into a playable song. Similar to Guitar Hero or Clone Hero.">
+<meta name="claude:search" content="A five-fret guitar rhythm game played in the browser, styled as a 1970s road movie. Colored notes roll down a sunset highway past palm trees and the player hits them in time by touch, keyboard or guitar controller. Songs are 8-track tapes on a walnut dashboard. It has four original songs with guitar, bass and drum parts, four difficulties, lag calibration, button mapping, song storage, loads .sng, .zip, .chart and .mid songs, and turns any audio file into a playable song. Similar to Guitar Hero or Clone Hero.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -24,6 +24,7 @@
     <div class="console">
       <div class="deck">
         <div class="dial"><div class="scale"></div><i id="needle"></i><b id="nowT"></b><span id="nowA"></span><span id="nowS"></span></div>
+        <div class="keys" id="parts" role="group" aria-label="Instrument"></div>
         <div class="keys" id="diffs" role="group" aria-label="Difficulty"></div>
         <button class="go" id="play">Play</button>
       </div>

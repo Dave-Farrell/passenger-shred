@@ -49,7 +49,7 @@ export function playSong(buf, at, rate, lead) {
     const n = au.ctx.createBufferSource(); n.buffer = b; n.playbackRate.value = rate; n.connect(to); n.start(t0, at); srcs.push(n);
   }
 }
-/** Drop the guitar out after a miss, bring it back on a hit. Does nothing for songs without a guitar track. */
+/** Drop the player's instrument out after a miss, bring it back on a hit. Does nothing for songs without a separate track for it. */
 export const mute = on => stem.gain.setTargetAtTime(on ? 0 : 1, au.ctx.currentTime, .008);
 export function clackNow() {
   if (!S.fxv) return;
@@ -77,9 +77,14 @@ function addTo(sum, b) {
     for (let i = 0; i < from.length; i++) to[i] += from[i];
   }
 }
-export async function decode(files) {
-  const o = { gtr: null, band: null };
-  for (const f of files) { const k = /^guitar/i.test(f.name) ? 'gtr' : 'band'; o[k] = mixInto(o[k], await decodeOne(f.data)); }
+/** Which of a song's audio files are the player's own instrument. Older songs keep the bass in a file called rhythm. */
+export function stems(names, part) {
+  const like = r => names.filter(n => r.test(n)), own = like({ guitar: /^guitar/i, bass: /^bass/i, drums: /^drum/i }[part]); return own.length || part !== 'bass' ? own : like(/^rhythm/i);
+}
+/* gtr is the player's instrument, whichever that is, and band is everyone else. */
+export async function decode(files, part = 'guitar') {
+  const own = stems(files.map(f => f.name), part), o = { gtr: null, band: null, own: own.join('|') };
+  for (const f of files) { const k = own.includes(f.name) ? 'gtr' : 'band'; o[k] = mixInto(o[k], await decodeOne(f.data)); }
   if (!o.band && !o.gtr) throw Error('no audio');
   return o;
 }

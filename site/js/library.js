@@ -1,6 +1,6 @@
 // The song library. Songs live in this browser's IndexedDB, so playing one never touches the network.
-import { S, KEY, save, mb } from './core.js';
-import { decode, duration } from './audio.js';
+import { S, KEY, PARTS, save, mb } from './core.js';
+import { decode, stems, duration } from './audio.js';
 import { SOUNDTRACK, record } from './soundtrack.js';
 import { readChart, openSng, parseIni, plain, wanted, isNotes, base, zip, unzip, AUDIO } from './formats.js';
 
@@ -22,7 +22,12 @@ export const db = async (mode, f, st = 'songs') => {
 
 export const lib = { songs: [...SOUNDTRACK], pick: SOUNDTRACK[0], onChange: () => {} };
 export const mine = () => lib.songs.filter(s => !s.ost);
-export function choose(s) { lib.pick = s; S.last = s.id; if (!s.chart.diffs[S.diff]) S.diff = +Object.keys(s.chart.diffs).pop(); save(); }
+/** The part to play in this song: the one the player likes if the song has it, otherwise the first it does have. */
+export const partOf = s => s.chart.parts[S.part] ? S.part : Object.keys(PARTS).find(p => s.chart.parts[p]) || 'guitar';
+export const diffsOf = s => s.chart.parts[partOf(s)] || {};
+/** Where a song's best score and stars are kept. The guitar's are named as they were before there were other parts. */
+export const scoreKey = (s, part = partOf(s)) => `${s.id}:${S.diff}${part === 'guitar' ? '' : ':' + part}`;
+export function choose(s) { lib.pick = s; S.last = s.id; const d = diffsOf(s); if (!d[S.diff]) S.diff = +Object.keys(d).pop(); save(); }
 
 export async function loadLibrary() {
   let rows = []; try { rows = await db('readonly', o => o.getAll()) || []; } catch {}
@@ -53,21 +58,28 @@ export async function remove(s) {
 /* ---------- getting a song ready to play. Only one is held decoded at a time, to stay inside an iPad's memory. ---------- */
 let want = null;
 export function ready(s) {
-  want = s; if (s.buf) return Promise.resolve(s.buf);
-  if (!s.loading) s.loading = (s.ost ? master(s) : audioOf(s).then(decode)).then(b => {
-    if (want === s) { for (const o of lib.songs) if (o !== s) o.buf = null; s.buf = b; } return b;
-  }).finally(() => { s.loading = null; });
+  const part = partOf(s), own = s.ost ? part : stems(s.files.map(f => f.name), part).join('|');   // the same files kept apart means the same sound
+  want = s; if (s.buf && s.buf.own === own) return Promise.resolve(s.buf);
+  if (s.loading && s.loading.own !== own) return s.loading.then(() => ready(s), () => ready(s));   // still busy with another part
+  if (!s.loading) {
+    s.buf = null;                                           // let the old mix go first: two at once could be too much for an iPad
+    s.loading = (s.ost ? master(s, part) : audioOf(s).then(f => decode(f, part))).then(b => {
+      if (want === s) { for (const o of lib.songs) if (o !== s) o.buf = null; s.buf = b; } return b;
+    }).finally(() => { s.loading = null; });
+    s.loading.own = own;
+  }
   return s.loading.then(b => { if (want === s) s.buf = b; return b; });
 }
 /* The soundtrack is synthesized once, then kept as 16-bit samples so later plays start straight away. */
-export async function master(s, onlySave) {
-  const id = 'ost1:' + s.id; let r = null; try { r = await db('readonly', o => o.get(id), 'audio'); } catch {}
-  if (!r) { const { rate, gtr, band } = await record(s); r = { id, rate, gtr, band }; await db('readwrite', o => o.put(r), 'audio').catch(() => {}); }
+const tape = (s, part) => 'ost1:' + s.id + (part === 'guitar' ? '' : ':' + part);
+export async function master(s, part, onlySave) {
+  const id = tape(s, part); let r = null; try { r = await db('readonly', o => o.get(id), 'audio'); } catch {}
+  if (!r) { const { rate, gtr, band } = await record(s, part); r = { id, rate, gtr, band }; await db('readwrite', o => o.put(r), 'audio').catch(() => {}); }
   if (onlySave) return null;
   const open = a => { const b = new AudioBuffer({ length: a.length, numberOfChannels: 1, sampleRate: r.rate }), d = b.getChannelData(0); for (let i = 0; i < a.length; i++) d[i] = a[i] / 32767; return b; };
-  return { gtr: open(r.gtr), band: open(r.band) };
+  return { gtr: open(r.gtr), band: open(r.band), own: part };
 }
-export const mastered = async () => { try { const k = await db('readonly', o => o.getAllKeys(), 'audio'); return SOUNDTRACK.filter(s => k.includes('ost1:' + s.id)).length; } catch { return 0; } };
+export const mastered = async () => { try { const k = await db('readonly', o => o.getAllKeys(), 'audio'); return SOUNDTRACK.filter(s => k.includes(tape(s, partOf(s)))).length; } catch { return 0; } };
 
 /* ---------- adding songs ---------- */
 export async function addSong(meta, files, fallback, src) {
@@ -76,10 +88,10 @@ export async function addSong(meta, files, fallback, src) {
   const s = { id: 's' + Date.now() + Math.floor(Math.random() * 1e4), delay: (+meta.delay || 0) / 1000, near: +meta.hopo_frequency || 0, files: au2, src };
   if (c) s.text = new TextDecoder().decode(c.data); else s.mid = m.data;
   try { s.chart = readChart(s); } catch { throw Error('the notes could not be read'); }
-  if (!Object.keys(s.chart.diffs).length) throw Error('it has no five-fret lead guitar part');
+  if (!Object.keys(s.chart.parts).length) throw Error('it has no five-fret guitar, bass or drum part');
   s.name = plain(meta.name) || s.chart.name || fallback; s.artist = plain(meta.artist) || s.chart.artist;
   if (!src) for (const o of lib.songs) o.buf = null;
-  try { s.buf = await decode(au2); } catch { throw Error(/\.(ogg|opus)$/i.test(au2[0].name) ? 'this browser cannot play its Ogg or Opus audio. Updating iPadOS may fix that' : 'its audio could not be read'); }
+  try { s.buf = await decode(au2, partOf(s)); } catch { throw Error(/\.(ogg|opus)$/i.test(au2[0].name) ? 'this browser cannot play its Ogg or Opus audio. Updating iPadOS may fix that' : 'its audio could not be read'); }
   lib.songs.push(s); if (src) s.buf = null; else choose(s);   // a finished download shouldn't change what you had picked
   lib.onChange();
   try { await store(s); return { name: s.name, kept: true }; } catch { return { name: s.name, kept: false }; }

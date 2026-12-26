@@ -23,6 +23,7 @@ To keep songs on your own site and download them on the road, put `.sng` or `.zi
 
 - **Keyboard:** hold F1 to F5 or A S D F G (1 to 5 also work) for the frets and strum with Enter or Space. Shift is star power, Esc pauses. If your F keys change the volume or brightness, use the letters or turn on Fn Lock.
 - **Touch:** tap the lanes.
+- **Bass and drums:** pick Guitar, Bass or Drums above the difficulty. The four original songs have all three, and so do your own songs if their files include them. For drums, F1 to F4 or A S D F hit the pads and Space or Enter is the kick. On a touch screen the kick is the lane on the right.
 - **Guitar:** hold the frets and strum. If yours acts as a keyboard, leave "Strum on a keyboard" on in Settings.
 
 ## Lowest lag

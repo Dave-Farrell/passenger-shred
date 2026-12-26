@@ -1,6 +1,6 @@
 // Everything on the canvas. Costly things (sky, palms, notes, score) are painted once and stamped each frame,
 // because path drawing and text layout are what make a tablet miss frames.
-import { $, S, app, LANES, SHADE, still, clamp, mm } from './core.js';
+import { $, S, KIT, app, LANES, SHADE, still, clamp, mm } from './core.js';
 import { au } from './audio.js';
 import { drawWord } from './lettering.js';
 
@@ -10,7 +10,7 @@ const cv = $('cv');
 const g = cv.getContext('2d', { alpha: false, desynchronized: S.fast });
 const K = 4;                                                // how strongly the road narrows with distance
 export const view = { W: 0, H: 0, D: 1, cx: 0, hy: 0, sy: 0, hw: 0 };
-let bg, mode = 'menu', place = 'malibu', qual = 1;
+let bg, mode = 'menu', place = 'malibu', drums = false, qual = 1;
 
 /* ---------- four places, each a flat-colour poster: rings of sky around a low sun or moon ---------- */
 const PLACES = {
@@ -113,8 +113,8 @@ function paint() {
   tri(1.16, P.road[0]); tri(1.05, '#f6e7c4'); q = c.createLinearGradient(0, hy, 0, H); P.road.forEach((x, i) => q.addColorStop([0, .35, 1][i], x)); tri(1.02, q);
   if (mode === 'play') { c.strokeStyle = '#f6e7c4'; c.globalAlpha = .2; c.lineWidth = 2; for (let i = 0; i < 5; i++) { const x = (i - 2) * .4 * hw; c.beginPath(); c.moveTo(cx, hy); c.lineTo(cx + x * pb, H); c.stroke(); } c.globalAlpha = 1; }
   if (mode === 'play' && app.keys && matchMedia('(any-hover:hover) and (any-pointer:fine)').matches) {   // which key plays which lane
-    const s = hw * .165; c.fillStyle = '#f6e7c4'; c.font = `700 ${Math.round(s * .5)}px ${getComputedStyle(document.body).fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let f = 0; f < 5; f++) c.fillText(app.keys[f], X(f, 1), sy + s * 1.1);
-  }
+    const s = hw * .165, keys = drums ? [...app.keys.slice(0, 4), app.kick] : app.keys; c.fillStyle = '#f6e7c4'; c.font = `700 ${Math.round(s * .5)}px ${getComputedStyle(document.body).fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let f = 0; f < 5; f++) c.fillText(keys[f], X(f, 1), sy + s * 1.1);
+  } else if (mode === 'play' && drums) { const s = hw * .165; c.fillStyle = '#f6e7c4'; c.font = `700 ${Math.round(s * .5)}px ${getComputedStyle(document.body).fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Kick', X(4, 1), sy + s * 1.1); }
   if (S.grain) {                                            // film grain, baked into the picture so it costs nothing per frame
     const t = blank(220, 220), x = t.getContext('2d'), im = x.createImageData(220, 220); for (let i = 0; i < im.data.length; i += 4) { const v = r() > .5 ? 255 : 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = r() * 17; }
     x.putImageData(im, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = c.createPattern(t, 'repeat'); c.fillRect(0, 0, bg.width, bg.height);
@@ -148,7 +148,7 @@ export function size() {
 let timer = 0; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(size, 60); });
 // Safari can report the old size just after the iPad is turned, or say nothing at all, so look again now and then.
 setInterval(() => { if (view.W && (innerWidth !== view.W || innerHeight !== view.H)) size(); }, 400);
-export function setScene(m, where) { const p = PLACES[where] ? where : 'malibu'; if (m === mode && p === place && bg) return; mode = m; place = p; size(); }
+export function setScene(m, where, kit = false) { const p = PLACES[where] ? where : 'malibu'; if (m === mode && p === place && kit === drums && bg) return; mode = m; place = p; drums = kit; size(); }
 /** Draw fewer pixels when the device can't keep up: a softer picture beats a late note. */
 export function pace(G, dt) {
   G.fr++; G.ft += dt; if (dt > .021) G.slow++;
@@ -211,9 +211,14 @@ function trail(G, n, z0, z1) {
 }
 function gem(G, n, p) {
   const y = Y(p), dim = n.st === 2;
-  if (!n.m) { const h = view.hw * .072 * p, w = view.hw * .97 * p; g.fillStyle = dim ? DEAD[1] : '#5d2a86'; g.fillRect(view.cx - w, y - h * .2, w * 2, h); g.fillStyle = dim ? DEAD[0] : '#b06be0'; g.fillRect(view.cx - w, y - h * .7, w * 2, h); return; }
+  const kick = G.drums && n.m === 16;
+  if (!n.m || kick) {                                       // a bar right across the road: an open strum, or the kick drum
+    const h = view.hw * .072 * p, w = view.hw * .97 * p, [top, side] = dim ? DEAD : !kick ? ['#b06be0', '#5d2a86'] : G.spOn ? GOLD : [LANES[4], SHADE[4]];
+    g.fillStyle = side; g.fillRect(view.cx - w, y - h * .2, w * 2, h); g.fillStyle = top; g.fillRect(view.cx - w, y - h * .7, w * 2, h);
+    if (kick && !dim && n.sp >= 0 && G.ph[n.sp] > 0) { g.fillStyle = '#eafffb'; g.fillRect(view.cx - w, y - h * .7, w * 2, h * .34); } return;
+  }
   const row = (n.tap ? 2 : n.hopo ? 1 : 0) + (n.sp >= 0 && G.ph[n.sp] > 0 && !dim ? 3 : 0);
-  for (let f = 0; f < 5; f++) if (n.m >> f & 1) stamp(dim ? 6 : G.spOn ? 5 : f, row, X(f, p), y, p);
+  for (let f = 0; f < 5; f++) if (n.m >> f & 1) stamp(dim ? 6 : G.spOn ? 5 : G.drums ? KIT[f] : f, row, X(f, p), y, p);
 }
 export function draw(t, ms, mult) {
   const { W, H, D, cx, sy, hw } = view, G = app.G; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bg, 0, 0); g.setTransform(D, 0, 0, D, 0, 0); const L = look(), s = still() ? .06 : Math.max(0, t + 5) / L * .55;
@@ -225,7 +230,7 @@ export function draw(t, ms, mult) {
   }
   const B = G.song.chart.beats; while (G.beat < B.length && B[G.beat] < t) G.beat++;
   for (let i = G.beat; i < B.length && B[i] < t + L; i++) { const p = persp((B[i] - t) / L); g.fillStyle = i % 4 ? '#f6e7c422' : '#f6e7c466'; g.fillRect(cx - hw * p, Y(p) - p * 1.5, hw * 2 * p, p * 3); }
-  const h = app.held | app.touchHeld; for (let f = 0; f < 5; f++) stamp(f, h >> f & 1 ? 7 : 6, X(f, 1), sy, 1);
+  const h = app.held | app.touchHeld; for (let f = 0; f < 5; f++) stamp(G.drums ? KIT[f] : f, h >> f & 1 ? 7 : 6, X(f, 1), sy, 1);
   const N = G.notes; while (G.draw < N.length && N[G.draw].t + N[G.draw].len < t - .4) G.draw++;
   let e = G.draw; while (e < N.length && N[e].t < t + L) e++;
   for (let i = e - 1; i >= G.draw; i--) { const n = N[i]; if (n.len && n.t + n.len > t && (n.st !== 1 || n.held)) trail(G, n, (n.t - t) / L, (n.t + n.len - t) / L); }

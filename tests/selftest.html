@@ -14,8 +14,18 @@ async function open(shim = true) {
 const wipe = () => new Promise(r => { localStorage.removeItem(KEY); const q = indexedDB.deleteDatabase(KEY); q.onsuccess = q.onerror = q.onblocked = r; });
 function wav(secs, f = 220) { const n = 22050 * secs, b = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); str(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 22050, true); b.setUint32(28, 44100, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); str(36, 'data'); b.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, Math.sin(i / 22050 * f * 6.283) * 4000, true); return b.buffer; }
 const CHART = '[Song]\n{\n  Resolution = 192\n}\n[SyncTrack]\n{\n  0 = B 120000\n  384 = B 60000\n}\n[ExpertSingle]\n{\n  192 = N 0 0\n  384 = N 1 192\n  384 = N 2 192\n  624 = N 3 0\n}\n', WANT = [[.5, 1, 0], [1, 6, 1], [2.25, 8, 0]];
-function sng(name, secs = 6) {
-  const te = new TextEncoder(), files = { 'notes.chart': te.encode(CHART), 'guitar.wav': new Uint8Array(wav(secs)), 'song.wav': new Uint8Array(wav(secs, 110)), 'drums.wav': new Uint8Array(wav(secs + 1, 90)) }, bytes = [], u8 = a => bytes.push(...a), n64 = v => { const d = new DataView(new ArrayBuffer(8)); d.setBigUint64(0, BigInt(v), true); u8(new Uint8Array(d.buffer)); }, n32 = v => u8([v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24 & 255]);
+/* The same song with a bass line and drums: a snare and kick together, five-pad notes, a double kick that is left out, and a star phrase. */
+const BAND = CHART + '[ExpertDoubleBass]\n{\n  192 = N 2 0\n  384 = N 7 192\n}\n[HardDrums]\n{\n  0 = S 2 100\n  0 = N 0 0\n  0 = N 1 0\n  192 = N 2 0\n  192 = N 66 0\n  384 = N 32 0\n  384 = N 4 0\n}\n';
+const flat = l => l.map(n => [n.t, n.m, n.sp]);
+/* A tiny MIDI file. Tracks are { name: [[tick, note, length], ...] }, 480 ticks a beat at 120 beats a minute. */
+function midi(tracks) {
+  const vl = n => { const o = [n & 127]; while (n >>= 7) o.unshift(n & 127 | 128); return o; }, chunk = (id, b) => [...id].map(c => c.charCodeAt(0)).concat([b.length >> 24 & 255, b.length >> 16 & 255, b.length >> 8 & 255, b.length & 255], b);
+  const out = chunk('MThd', [0, 1, 0, Object.keys(tracks).length, 480 >> 8, 480 & 255]);
+  for (const [name, notes] of Object.entries(tracks)) { const ev = notes.flatMap(([k, n, l]) => [[k, 0x90, n, 100], [k + l, 0x80, n, 0]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), b = [0, 0xff, 3, name.length, ...[...name].map(c => c.charCodeAt(0))]; let at = 0; for (const [k, ...m] of ev) { b.push(...vl(k - at), ...m); at = k; } b.push(0, 0xff, 0x2f, 0); out.push(...chunk('MTrk', b)); }
+  return new Uint8Array(out).buffer;
+}
+function sng(name, secs = 6, chart = CHART) {
+  const te = new TextEncoder(), files = { 'notes.chart': te.encode(chart), 'guitar.wav': new Uint8Array(wav(secs)), 'song.wav': new Uint8Array(wav(secs, 110)), 'drums.wav': new Uint8Array(wav(secs + 1, 90)) }, bytes = [], u8 = a => bytes.push(...a), n64 = v => { const d = new DataView(new ArrayBuffer(8)); d.setBigUint64(0, BigInt(v), true); u8(new Uint8Array(d.buffer)); }, n32 = v => u8([v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24 & 255]);
   const mask = Array.from({ length: 16 }, (_, i) => i * 37 + 11 & 255), meta = [[4], te.encode('name'), [name.length], te.encode(name)], ml = 8 + 4 + 4 + 4 + name.length; u8(te.encode('SNGPKG')); n32(1); u8(mask); n64(ml); n64(1); n32(4); u8(meta[1]); n32(name.length); u8(meta[3]);
   const names = Object.keys(files); n64(8 + names.reduce((a, n) => a + 17 + n.length, 0)); n64(names.length); let at = 26 + 8 + ml + 8 + 8 + names.reduce((a, n) => a + 17 + n.length, 0) + 8; for (const n of names) { u8([n.length]); u8(te.encode(n)); n64(files[n].length); n64(at); at += files[n].length; } n64(names.reduce((a, n) => a + files[n].length, 0));
   return new Blob([new Uint8Array(bytes), ...names.map(n => files[n].map((x, i) => x ^ mask[i & 15] ^ (i & 255)))]);
@@ -29,7 +39,21 @@ const TESTS = {
     await open(); await until(() => s.songs.length === 5, 'old song shows up'); eq(s.songs[4].name, 'Old one', 'name'); eq([s.S.spd, s.S.off, s.S.inp, s.S.best['builtin:3']], [1.4, 37, -5, 777], 'settings');
     const l = await mod('library'); ok((await l.ready(s.songs[4])).band.duration > 2.9, 'old audio decodes');
   },
-  async 'Every built-in note sits on a real lane and in order'() { for (const x of s.songs.filter(x => x.ost)) for (const d of [0, 1, 2, 3]) { const n = x.chart.diffs[d]; ok(n.length > 40, x.name + ' has notes'); ok(n.every((a, i) => a.m > 0 && a.m < 32 && (!i || a.t > n[i - 1].t)), x.name + ' notes are sound'); } },
+  async 'Every built-in note sits on a real lane and in order'() { let most = 0; for (const x of s.songs.filter(x => x.ost)) for (const p of ['guitar', 'bass', 'drums']) for (const d of [0, 1, 2, 3]) {
+    const n = x.chart.parts[p][d], say = `${x.name} ${p} ${d}`; ok(n.length > 40, say + ' has notes'); ok(d < 1 || n.length >= x.chart.parts[p][d - 1].length, say + ' is no emptier than the level below');
+    if (p !== 'drums') { ok(n.every((a, i) => a.m > 0 && a.m < 32 && (!i || a.t > n[i - 1].t)), say + ' notes are sound'); continue; }
+    ok(n.every((a, i) => [1, 2, 4, 8, 16].includes(a.m) && (!i || a.t > n[i - 1].t || a.t === n[i - 1].t && a.m > n[i - 1].m)), say + ' hits are single, in order, kick last');
+    const by = {}; for (const a of n) if (a.m < 16) by[a.t] = (by[a.t] || 0) + 1; most = Math.max(most, ...Object.values(by)); } eq(most, 2, 'pads a drummer needs at once'); },
+  async 'Bass and drums load from .chart and .mid files, each with its own sound'() {
+    s.S.part = 'drums'; const r = await s.addFiles([file(sng('Band Song', 6, BAND), 'b.sng')]); eq(r.bad, [], 'problems'); const x = s.songs[s.songs.length - 1], l = await mod('library'), f = await mod('formats');
+    eq(Object.keys(x.chart.parts), ['guitar', 'bass', 'drums'], 'parts'); eq(x.chart.diffs[3].map(n => [n.t, n.m, n.len]), WANT, 'guitar as before'); eq(x.chart.parts.bass[3].map(n => [n.t, n.m, n.len]), [[.5, 4, 0], [1, 0, 1]], 'bass, with an open note');
+    eq(flat(x.chart.parts.drums[2]), [[0, 1, 0], [0, 16, 0], [.5, 2, -1], [1, 8, -1]], 'drums');
+    ok(Math.abs(x.buf.gtr.duration - 7) < .1 && Math.abs(x.buf.band.duration - 6) < .1, 'the drums are on their own track'); eq(s.S.diff, 2, 'moves to a level the part has'); s.S.part = 'bass'; l.choose(x); const b = await l.ready(x); ok(!b.gtr && b.band.duration > 6.9, 'no bass track, so everything plays'); s.S.part = 'guitar'; const [g1, g2] = await Promise.all([l.ready(x), l.ready(x)]); ok(g1 === g2 && Math.abs(g1.gtr.duration - 6) < .1, 'back to the guitar');
+    eq([l.scoreKey(x), l.scoreKey(x, 'drums')], [x.id + ':3', x.id + ':3:drums'], 'scores are kept apart'); const a = await mod('audio'); eq([a.stems(['song.ogg', 'rhythm.ogg'], 'bass'), a.stems(['bass.ogg', 'rhythm.ogg'], 'bass'), a.stems(['drums_1.ogg', 'drums_2.ogg', 'song.ogg'], 'drums')], [['rhythm.ogg'], ['bass.ogg'], ['drums_1.ogg', 'drums_2.ogg']], 'which files are whose');
+    const m = f.parseMid(midi({ tempo: [], 'PART DRUMS': [[0, 96, 60], [0, 97, 60], [480, 95, 60], [480, 100, 60], [480, 110, 60], [0, 116, 400]], 'PART BASS': [[480, 98, 480]] })); eq(Object.keys(m.parts), ['bass', 'drums'], 'MIDI parts'); eq(flat(m.parts.drums[3]), [[0, 1, 0], [0, 16, 0], [.5, 8, -1]], 'four-pad drums from MIDI'); eq(m.parts.bass[3].map(n => [n.t, n.m, n.len]), [[.5, 4, .5]], 'bass from MIDI');
+    eq(flat(f.parseMid(midi({ tempo: [], 'PART DRUMS': [[0, 100, 60], [480, 101, 60]] })).parts.drums[3]), [[0, 4, -1], [.5, 8, -1]], 'five-pad drums from MIDI');
+  },
+  async 'Bass and drums record for every built-in song, without silence or clipping'() { const m = await mod('soundtrack'), took = []; for (const x of m.SOUNDTRACK) for (const part of ['bass', 'drums']) { const t = performance.now(), r = await m.record(x, part); took.push(performance.now() - t); for (const k of ['gtr', 'band']) { let p = 0, e = 0, both = 0; for (let i = 0; i < r[k].length; i++) { const v = r[k][i]; p = Math.max(p, Math.abs(v)); both = Math.max(both, Math.abs(r.gtr[i] + r.band[i])); e += v * v; } ok(p > 6000 && p < 32767 && both < 32768 && Math.sqrt(e / r[k].length) > 700, `${x.name} ${part} ${k} level (peak ${p}, together ${both}, average ${Math.round(Math.sqrt(e / r[k].length))})`); } } return `slowest ${Math.round(Math.max(...took))} ms`; },
   async 'The soundtrack records quickly, without silence or clipping'() { const m = await mod('soundtrack'); for (const x of m.SOUNDTRACK) { const t = performance.now(), r = await m.record(x); x.took = performance.now() - t; for (const k of ['gtr', 'band']) { let p = 0, e = 0; for (const v of r[k]) { p = Math.max(p, Math.abs(v)); e += v * v; } ok(p > 8000 && p < 32767 && Math.sqrt(e / r[k].length) > 900, `${x.name} ${k} level (peak ${p}, average ${Math.round(Math.sqrt(e / r[k].length))})`); } } return m.SOUNDTRACK.map(x => `${x.name} ${Math.round(x.took)} ms`).join(', '); },
   async 'A .sng loads, with its stems mixed down to two tracks'() { const r = await s.addFiles([file(sng('Test Song'), 't.sng')]); eq(r.bad, [], 'problems'); const x = s.songs[s.songs.length - 1]; eq(x.name, 'Test Song', 'name'); eq(x.chart.diffs[3].map(n => [n.t, n.m, n.len]), WANT, 'notes'); ok(Math.abs(x.buf.band.duration - 7) < .1 && Math.abs(x.buf.gtr.duration - 6) < .1, 'two tracks of the right length'); },
   async 'A compressed .zip loads'() {
@@ -47,6 +71,7 @@ const TESTS = {
   async 'Automatic charting finds the tempo and places notes'() { const m = await mod('studio'), l = await mod('library'), x = s.songs.find(x => x.id === 'ost-biscayne'), b = await l.ready(x), on = m.onsets(b), d = m.draft(on, { bpm: 122 }), real = x.chart.diffs[3], near = d.filter(n => real.some(r => Math.abs(r.t - n.t) < .06)).length; ok(d.length > 100 && d.length < 900, d.length + ' notes'); ok(new Set(d.map(n => n.m)).size >= 5, 'uses the lanes'); return `${d.length} notes`; },
   async 'Keyboard: hold F1 to F5 or A S D F G and strum with Enter or Space'() { return keyboard(true); },
   async 'Keyboard: F1 to F5 and A S D F G play the notes by themselves when strumming is off'() { return keyboard(false); },
+  async 'Keyboard: drums with F1 to F4 or A S D F, and Space, Enter or F5 for the kick'() { return keyboard(true, 'drums'); },
   async 'A perfect player hits every note by touch, even when the device hitches'() {   // the last half minute of a song, through to the results screen. Presses carry the time they were made, as in a real browser, and every 12th note the page freezes for 200 ms and then again for 100 ms
     
     s.S.rate = 1; s.S.diff = 3; const l = await mod('library'), a = await mod('audio'), x = s.songs.find(x => x.id === 'ost-strut'), g = await mod('game'); l.choose(x); await a.unlock(); x.buf = await l.ready(x); (await mod('scene')).setScene('play', 'malibu'); g.begin(x, x.chart.diffs[3], 40, 1, 'play');
@@ -56,15 +81,16 @@ const TESTS = {
   },
 };
 /* Play the last few seconds of a song from the keyboard. Every key must be kept from the browser, or F5 would reload the page mid-song. */
-async function keyboard(strum) {
-  s.S.rate = 1; s.S.diff = 3; s.S.keystrum = strum; const l = await mod('library'), a = await mod('audio'), x = s.songs.find(x => x.id === 'ost-strut'), g = await mod('game'); l.choose(x); await a.unlock(); x.buf = await l.ready(x); g.begin(x, x.chart.diffs[3], 62, 1, 'play');
+async function keyboard(strum, part = 'guitar') {
+  s.S.rate = 1; s.S.diff = 3; s.S.keystrum = strum; const l = await mod('library'), a = await mod('audio'), x = s.songs.find(x => x.id === 'ost-strut'), g = await mod('game'); s.S.part = part; l.choose(x); await a.unlock(); x.buf = await l.ready(x); g.begin(x, l.diffsOf(x)[3], 62, 1, 'play', part);
   const G = s.G, from = G.cur, all = G.notes.length - from; let i = from, leaked = 0; const key = (type, code, at) => { const ev = new w.KeyboardEvent(type, { code, bubbles: true, cancelable: true }); Object.defineProperty(ev, 'timeStamp', { value: at }); if (w.document.body.dispatchEvent(ev) && type === 'keydown') leaked++; };
-  const bot = w.setInterval(() => { if (s.state !== 'play') return; const pt = w.performance.now(), now = a.judge(pt); while (i < G.notes.length && G.notes[i].t <= now) { const n = G.notes[i++], at = pt - (now - n.t) * 1000, hit = i % 2 ? 'Enter' : 'Space'; for (let f = 0; f < 5; f++) { key('keyup', 'F' + (f + 1), at); key('keyup', 'Key' + 'ASDFG'[f], at); } for (let f = 0; f < 5; f++) if (n.m >> f & 1) key('keydown', i % 4 < 2 ? 'F' + (f + 1) : 'Key' + 'ASDFG'[f], at); if (strum) { key('keydown', hit, at); key('keyup', hit, at); } } }, 2);
-  await until(() => s.state === 'end', 'song ends', 60000); w.clearInterval(bot); s.S.keystrum = true; eq([G.hit, G.best, leaked], [all, all, 0], 'hits, longest run, and keys that reached the browser'); return `${G.hit} notes`;
+  for (const f of [6, 7, 8, 9, 10]) key('keydown', 'F' + f, w.performance.now());   // the neighbours, hit by accident
+  const bot = w.setInterval(() => { if (s.state !== 'play') return; const pt = w.performance.now(), now = a.judge(pt); while (i < G.notes.length && G.notes[i].t <= now) { const n = G.notes[i++], at = pt - (now - n.t) * 1000; if (part === 'drums') { const f = Math.log2(n.m), c = f === 4 ? ['Space', 'Enter', 'F5'][i % 3] : i % 2 ? 'F' + (f + 1) : 'Key' + 'ASDF'[f]; key('keydown', c, at); key('keyup', c, at); continue; } const hit = i % 2 ? 'Enter' : 'Space'; for (let f = 0; f < 5; f++) { key('keyup', 'F' + (f + 1), at); key('keyup', 'Key' + 'ASDFG'[f], at); } for (let f = 0; f < 5; f++) if (n.m >> f & 1) key('keydown', i % 4 < 2 ? 'F' + (f + 1) : 'Key' + 'ASDFG'[f], at); if (strum) { key('keydown', hit, at); key('keyup', hit, at); } } }, 2);
+  await until(() => s.state === 'end', 'song ends', 60000); w.clearInterval(bot); s.S.keystrum = true; s.S.part = 'guitar'; eq([G.hit, G.best, leaked], [all, all, 0], 'hits, longest run, and keys that reached the browser'); return `${G.hit} notes`;
 }
 const mbs = n => Math.round(n / 1000) + ' KB';
-/* Three lanes that share nothing: the library chain runs in order, the other two stand alone. */
-const names = Object.keys(TESTS), LANES = { download: names.filter(n => /download|Keyboard/.test(n)), player: names.filter(n => /perfect player|charting/.test(n)) }; LANES.library = names.filter(n => !LANES.download.includes(n) && !LANES.player.includes(n));
+/* Four lanes that share nothing: the library chain runs in order, the others stand alone. */
+const names = Object.keys(TESTS), LANES = { download: names.filter(n => /download|Keyboard: (hold|F1)/.test(n)), player: names.filter(n => /perfect player|charting/.test(n)), parts: names.filter(n => /drums record|drums with/.test(n)) }; LANES.library = names.filter(n => !LANES.download.includes(n) && !LANES.player.includes(n) && !LANES.parts.includes(n));
 const line = (t, c) => { const li = out.appendChild(document.createElement('li')); li.textContent = t; li.className = c; };
 if (LANE) (async () => {
   let bad = 0; const say = (t, c) => { if (c === 'bad') bad++; line(t, c); parent.postMessage({ lane: LANE, t, c }, '*'); };
@@ -75,7 +101,7 @@ if (LANE) (async () => {
 else document.getElementById('go').onclick = async () => {
   for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) if (k.startsWith('shred-')) await caches.delete(k);   // test the files on disk, not a saved copy
  
-  out.replaceChildren(); frame.remove(); document.querySelectorAll('iframe').forEach(x => x.remove()); let left = 3, bad = 0; const t = performance.now(); document.title = 'Running';
+  out.replaceChildren(); frame.remove(); document.querySelectorAll('iframe').forEach(x => x.remove()); let left = 4, bad = 0; const t = performance.now(); document.title = 'Running';
   onmessage = e => { const d = e.data; if (!d || !d.lane) return; if (d.t) line(d.t, d.c); if (d.done) { bad += d.bad; if (!--left) document.title = (bad ? bad + ' failed' : 'All passed') + ` in ${Math.round((performance.now() - t) / 1000)} s`; } };
   for (const l of Object.keys(LANES)) document.body.append(Object.assign(document.createElement('iframe'), { src: '?lane=' + l }));
 };

@@ -4,7 +4,9 @@ export const el = (tag, props = {}, ...kids) => { const e = Object.assign(docume
 
 export const LANES = ['#35b45c', '#e5392c', '#f8c528', '#2f8ae0', '#f5831f'];
 export const SHADE = ['#125c2c', '#7e140d', '#98710a', '#114a86', '#944408'];
+export const KIT = [1, 2, 3, 0, 4];                         // drum lanes left to right, as colours above: red, yellow, blue, green, and orange for the kick
 export const DIFF = ['Easy', 'Medium', 'Hard', 'Expert'];
+export const PARTS = { guitar: 'Guitar', bass: 'Bass', drums: 'Drums' };
 export const WINDOWS = [120, 90, 60];                       // hit window each way in ms: relaxed, standard, tight
 export const pop = m => { let n = 0; while (m) { n += m & 1; m >>= 1; } return n; };
 export const top1 = m => 31 - Math.clz32(m);
@@ -17,7 +19,7 @@ export const KEY = (/[?&]test=(\w+)/.exec(location.search) || []).slice(1).map(x
 
 /* ---------- settings: same localStorage key as the first version, so old settings and scores load ---------- */
 export const DEFAULTS = {
-  spd: 1, off: 0, inp: 0, strum: true, keystrum: true, diff: 1, best: {}, bind: null,
+  spd: 1, off: 0, inp: 0, strum: true, keystrum: true, diff: 1, part: 'guitar', best: {}, bind: null,
   out: 0, offs: [null, null, null],                         // lag correction remembered per output (speaker, wired, Bluetooth)
   win: 1, rate: 1, lefty: false,
   band: 1, gtr: 1, fxv: .5,

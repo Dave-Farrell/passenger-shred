@@ -86,7 +86,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:38px;border:0;border-radiu
   .logo{width:calc(100vw - 40px)}#lamp{margin:0;flex:1 0 100%}nav{margin-top:12px;gap:9px}nav button{flex:1 1 auto;padding-inline:10px}.dash{padding-top:18px}
 }
 @media(max-height:560px) and (min-width:620px){
-  #logo{padding-top:10px}.logo{width:min(40vw,60vh)}.dash{padding-top:14px;padding-bottom:8px}.dial{padding:22px 12px 6px}.dial b{font-size:18px}.deck .go{min-height:46px;margin-top:9px}.keys{margin-top:8px}
+  #logo{padding-top:8px}.logo{width:min(40vw,46vh)}.dash{padding-top:14px;padding-bottom:8px}.dial{padding:22px 12px 6px}.dial b{font-size:18px}#nowA{display:none}.deck .go{min-height:44px;margin-top:8px}.keys{margin-top:8px}.deck .keys{margin-top:7px}.deck .keys button{min-height:40px}
   #list{display:flex;overflow:auto hidden;max-height:none;touch-action:pan-x}.tape{flex:0 0 142px;min-height:98px}nav{margin-top:10px}.console{grid-template-columns:minmax(0,1fr) 300px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

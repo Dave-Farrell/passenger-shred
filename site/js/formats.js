@@ -1,4 +1,5 @@
-// Song file formats: .chart, .mid, .sng and .zip. Pure functions, no DOM and no storage. Lead guitar only.
+// Song file formats: .chart, .mid, .sng and .zip. Pure functions, no DOM and no storage.
+// A chart comes back as { name, artist, parts: { guitar, bass, drums }, diffs, beats }. Only parts the song really has are there. diffs is the guitar's.
 import { DIFF, pop } from './core.js';
 
 /* ---------- ticks to seconds ---------- */
@@ -13,6 +14,14 @@ const build = (rows, sp, near, time) => rows.map((e, i) => {
   if (e.flip) h = !h; if (e.hopo) h = true; if (e.strum) h = false; const t = time(e.k);
   return { t, m: e.m, len: e.n ? time(e.k + e.n) - t : 0, hopo: h && !e.tap, tap: !!e.tap, sp: sp.findIndex(s => e.k >= s[0] && e.k < s[1]) };
 });
+/* Drum lanes are red, yellow, blue, green and then the kick pedal. In the files 0 is the kick and pads count from 1. Kits with five pads have
+   an orange one before the green, which is played on blue here. Every pad and the pedal is a note of its own, because each is hit separately.
+   The kick comes last in its beat so it is drawn behind the pads. rows: {k: tick, a: set of numbers from the file} */
+const drums = (rows, five, sp, time) => rows.flatMap(e => {
+  const lanes = new Set([...e.a].map(a => a === 0 ? 4 : a < 4 ? a - 1 : a === 4 && five ? 2 : 3)), t = time(e.k), s = sp.findIndex(x => e.k >= x[0] && e.k < x[1]);
+  return [...lanes].sort().map(f => ({ t, m: 1 << f, len: 0, hopo: false, tap: false, sp: s }));
+});
+const chartOf = (parts, rest) => { for (const p in parts) if (!Object.keys(parts[p]).length) delete parts[p]; return { ...rest, parts, diffs: parts.guitar || {} }; };
 const beatList = (max, res, time) => { const o = []; for (let k = 0; k <= max + res * 8; k += res) o.push(time(k)); return o; };
 
 export function parseChart(txt, delay = 0) {
@@ -21,19 +30,26 @@ export function parseChart(txt, delay = 0) {
   const meta = {}; for (const l of sec.Song || []) { const i = l.indexOf('='); if (i > 0) meta[l.slice(0, i).trim()] = l.slice(i + 1).trim().replace(/^"|"$/g, ''); }
   const res = +meta.Resolution || 192, tempo = [];
   for (const l of sec.SyncTrack || []) { const m = l.match(/^(\d+)\s*=\s*B\s+(\d+)/); if (m && +m[2] > 0) tempo.push({ k: +m[1], b: m[2] / 1000 }); }
-  const time = timer(tempo, res, delay || parseFloat(meta.Offset) || 0), diffs = {}; let max = 0;
-  DIFF.forEach((name, d) => {
+  const time = timer(tempo, res, delay || parseFloat(meta.Offset) || 0), parts = { guitar: {}, bass: {}, drums: {} }; let max = 0;
+  for (const [part, key] of [['guitar', 'Single'], ['bass', 'DoubleBass']]) DIFF.forEach((name, d) => {
     const by = new Map(), sp = [];
-    for (const l of sec[name + 'Single'] || []) {
+    for (const l of sec[name + key] || []) {
       const m = l.match(/^(\d+)\s*=\s*([NS])\s+(\d+)\s+(\d+)/); if (!m) continue; const k = +m[1], a = +m[3], n = +m[4];
       if (m[2] === 'S') { if (a === 2) sp.push([k, k + n]); continue; }
       const e = by.get(k) || { k, m: 0, n: 0, has: false }; by.set(k, e);
       if (a < 5) { e.m |= 1 << a; e.has = true; e.n = Math.max(e.n, n); } else if (a === 5) e.flip = true; else if (a === 6) e.tap = true; else if (a === 7) { e.has = true; e.n = Math.max(e.n, n); }
     }
     const rows = [...by.values()].filter(e => e.has).sort((a, b) => a.k - b.k); if (!rows.length) return;
-    for (const e of rows) max = Math.max(max, e.k + e.n); diffs[d] = build(rows, sp, 65 * res / 192, time);
+    for (const e of rows) max = Math.max(max, e.k + e.n); parts[part][d] = build(rows, sp, 65 * res / 192, time);
   });
-  return { name: meta.Name || '', artist: meta.Artist || '', diffs, beats: beatList(max, res, time) };
+  const kit = DIFF.map(name => (sec[name + 'Drums'] || []).map(l => l.match(/^(\d+)\s*=\s*([NS])\s+(\d+)\s+(\d+)/)).filter(Boolean).map(m => ({ k: +m[1], s: m[2] === 'S', a: +m[3], n: +m[4] })));
+  const five = kit.some(l => l.some(e => !e.s && e.a === 5));
+  kit.forEach((l, d) => {
+    const by = new Map(), sp = l.filter(e => e.s && e.a === 2).map(e => [e.k, e.k + e.n]);
+    for (const e of l) if (!e.s && e.a < 6) { if (!by.has(e.k)) by.set(e.k, { k: e.k, a: new Set() }); by.get(e.k).a.add(e.a); max = Math.max(max, e.k); }
+    if (by.size) parts.drums[d] = drums([...by.values()].sort((a, b) => a.k - b.k), five, sp, time);
+  });
+  return chartOf(parts, { name: meta.Name || '', artist: meta.Artist || '', beats: beatList(max, res, time) });
 }
 
 export function parseMid(ab, delay = 0, near = 0) {
@@ -59,10 +75,10 @@ export function parseMid(ab, delay = 0, near = 0) {
     }
     p = end; trk[name] = trk[name] || T;
   }
-  const time = timer(tempo, res, delay), T = trk['PART GUITAR'] || trk['T1 GEMS'] || trk['PART GUITAR COOP'], diffs = {}; let max = 0;
-  if (T) {
-    T.n.sort((a, b) => a.k - b.k);
-    const of = n => T.n.filter(e => e.n === n), inn = (l, k) => l.some(e => k >= e.k && (k < e.e || k === e.k)), sp = (T.n.some(e => e.n === 116) ? of(116) : of(103)).map(e => [e.k, e.e]), taps = of(104), tol = Math.floor(res / 96);
+  const time = timer(tempo, res, delay), parts = { guitar: {}, bass: {}, drums: {} }, tol = Math.floor(res / 96); let max = 0;
+  const stars = T => { T.n.sort((a, b) => a.k - b.k); const of = n => T.n.filter(e => e.n === n), o = of(116); return (o.length ? o : of(103)).map(e => [e.k, e.e]); };
+  for (const [part, T] of [['guitar', trk['PART GUITAR'] || trk['T1 GEMS'] || trk['PART GUITAR COOP']], ['bass', trk['PART BASS']]]) {
+    if (!T) continue; const sp = stars(T), of = n => T.n.filter(e => e.n === n), inn = (l, k) => l.some(e => k >= e.k && (k < e.e || k === e.k)), taps = of(104);
     for (let d = 0; d < 4; d++) {
       const b = 60 + d * 12, rows = [], fh = of(b + 5), fs = of(b + 6), ps = t => T.ps.filter(e => e.ty === t && (e.d === d || e.d === 255)), op = ps(1), tp = ps(4);
       for (const e of T.n) {
@@ -71,10 +87,19 @@ export function parseMid(ab, delay = 0, near = 0) {
       }
       if (!rows.length) continue;
       for (const r of rows) { r.hopo = inn(fh, r.k); r.strum = inn(fs, r.k); r.tap = inn(taps, r.k) || inn(tp, r.k); max = Math.max(max, r.k + r.n); }
-      diffs[d] = build(rows, sp, near || Math.floor(res / 3) + 1, time);
+      parts[part][d] = build(rows, sp, near || Math.floor(res / 3) + 1, time);
     }
   }
-  return { name: '', artist: '', diffs, beats: beatList(max, res, time) };
+  const kit = trk['PART DRUMS'] || trk['PART DRUMS_2X'] || trk['PART REAL_DRUMS_PS'];
+  if (kit) {
+    const sp = stars(kit), five = kit.n.some(e => e.n >= 60 && e.n <= 101 && (e.n - 60) % 12 === 5);
+    for (let d = 0; d < 4; d++) {
+      const b = 60 + d * 12, rows = [];
+      for (const e of kit.n) { const a = e.n - b; if (a < 0 || a > 5) continue; let r = rows[rows.length - 1]; if (!r || e.k - r.k > tol) { r = { k: e.k, a: new Set() }; rows.push(r); max = Math.max(max, e.k); } r.a.add(a); }
+      if (rows.length) parts.drums[d] = drums(rows, five, sp, time);
+    }
+  }
+  return chartOf(parts, { name: '', artist: '', beats: beatList(max, res, time) });
 }
 export const readChart = s => s.mid ? parseMid(s.mid, s.delay || 0, s.near || 0) : parseChart(s.text, s.delay || 0);
 

@@ -1,5 +1,5 @@
 // The game itself: hit rules, input from guitar, keys and touch, and the frame loop.
-import { $, S, app, save, show, pop, top1, winS } from './core.js';
+import { $, S, KIT, app, save, show, pop, top1, winS } from './core.js';
 import { au, sync, resync, songAt, judge, playSong, stopSong, mute, clackNow, duration } from './audio.js';
 import { draw, laneAt, pace } from './scene.js';
 import { gradeHit } from './rules.js';
@@ -11,10 +11,10 @@ export const mult = () => { const G = app.G; return G ? Math.min(4, 1 + Math.flo
 let lock = null;
 export function stayAwake(on) { try { if (on) navigator.wakeLock.request('screen').then(l => lock = l, () => {}); else if (lock) { lock.release(); lock = null; } } catch {} }
 
-export function begin(song, notes, at, rate, mode) {
+export function begin(song, notes, at, rate, mode, part = 'guitar') {
   notes = notes.map(n => ({ ...n, st: 0, held: false, paid: 0 })); const ph = {}; for (const n of notes) if (n.sp >= 0) ph[n.sp] = (ph[n.sp] || 0) + 1;
   const last = notes[notes.length - 1];
-  app.G = { song, mode, notes, rate, cur: 0, draw: 0, beat: 0, score: 0, streak: 0, best: 0, hit: 0, sp: 0, spOn: false, ph, pend: 0, hold: 0, held: 0, lastHopo: -9, sus: null, err: [], grades: {}, word: null, count: 0, fr: 0, ft: 0, slow: 0, stem: mode === 'play' && !!song.buf.gtr,
+  app.G = { song, mode, part, drums: part === 'drums', notes, rate, cur: 0, draw: 0, beat: 0, score: 0, streak: 0, best: 0, hit: 0, sp: 0, spOn: false, ph, pend: 0, hold: 0, held: 0, lastHopo: -9, sus: null, err: [], grades: {}, word: null, count: 0, fr: 0, ft: 0, slow: 0, stem: mode === 'play' && !!song.buf.gtr,
     end: Math.max(last && mode === 'play' ? last.t + last.len + 2 : 0, duration(song.buf)) };
   playSong(song.buf, at, rate, 2.6);
   const G = app.G; while (G.cur < notes.length && notes[G.cur].t < at) G.cur++;
@@ -37,9 +37,9 @@ const silence = on => { if (app.G.stem) mute(on); };
 function breakStreak() { app.G.streak = 0; silence(true); }
 function miss(n) { n.st = 2; breakStreak(); if (n.sp >= 0) app.G.ph[n.sp] = -1; }
 function hit(i, t) {
-  const G = app.G; for (let j = G.cur; j < i; j++) if (!G.notes[j].st) miss(G.notes[j]);
+  const G = app.G; if (!G.drums) for (let j = G.cur; j < i; j++) if (!G.notes[j].st) miss(G.notes[j]);
   const n = G.notes[i], off = (t - n.t) * 1000 / G.rate, grade = gradeHit(off, winS() * 1000) || {}, bonus = grade.bonus >= 0 ? grade.bonus : 1;
-  n.st = 1; G.err.push(off); G.cur = i + 1; G.hit++; G.streak++; G.best = Math.max(G.best, G.streak);
+  n.st = 1; G.err.push(off); if (!G.drums) G.cur = i + 1; G.hit++; G.streak++; G.best = Math.max(G.best, G.streak);
   G.score += Math.round(50 * Math.max(1, pop(n.m)) * mult() * bonus); silence(false); G.pend = 0;
   if (grade.name) { G.grades[grade.name] = (G.grades[grade.name] || 0) + 1; G.word = { name: grade.name, at: performance.now() }; }
   for (let f = 0; f < 5; f++) if (n.m >> f & 1 || !n.m) app.fx[f] = performance.now();
@@ -63,6 +63,9 @@ function fretsChanged(t, pressed, need) {
 }
 /* Touch and no-strum play: pressing the lane plays the note. */
 function tapHit(t, bit, h) { const i = find(t, n => (n.m & bit || !n.m) && (h & n.m) === n.m); if (i >= 0) hit(i, t); else if (find(t, n => n.m & bit) < 0 && app.now > 0) wrong(); }
+/* Drums: every pad and the pedal is a note of its own. So a snare and a kick on the same beat can land in either order, and hitting a later note
+   never writes off an earlier one: that one is only missed when its time runs out. */
+function padHit(t, b) { const i = find(t, n => n.m === b); if (i >= 0) hit(i, t); else if (app.now > 0) wrong(); }
 export function star() { const G = app.G; if (G && !G.spOn && G.sp >= .5) G.spOn = true; }
 
 function update(t, dt) {
@@ -91,8 +94,8 @@ let bind = S.bind || DEFB;
 /* A guitar mapped before the keys changed keeps its buttons and gains the new keys, except any key it already uses for something else:
    a guitar that acts as a keyboard may strum with a letter. Space is the exception, because it used to be star power on every keyboard. */
 if (S.bind) for (const a in DEFB) for (const x of DEFB[a]) if (x.k && !Object.keys(bind).some(o => bind[o].some(y => y.k === x.k) && !(o === 'star' && x.k === 'Space'))) (bind[a] || (bind[a] = [])).push(x);
-/* The key for each fret, painted on the road for keyboard players. */
-const nameKeys = () => { app.keys = [0, 1, 2, 3, 4].map(f => { const l = bind['g' + f].filter(x => x.k); return ((l.find(x => /^F\d$/.test(x.k)) || l[0] || {}).k || '').replace(/^(Key|Digit)/, ''); }).map(k => k.length < 3 ? k : ''); }; nameKeys();
+/* The key for each fret, and for the kick drum, painted on the road for keyboard players. */
+const nameKeys = () => { const s = [...bind.down, ...bind.up].map(x => x.k); app.kick = ['Space', 'Enter'].find(k => s.includes(k)) || 'Kick'; app.keys = [0, 1, 2, 3, 4].map(f => { const l = bind['g' + f].filter(x => x.k); return ((l.find(x => /^F\d$/.test(x.k)) || l[0] || {}).k || '').replace(/^(Key|Digit)/, ''); }).map(k => k.length < 3 ? k : ''); }; nameKeys();
 export function setBind(b) { S.bind = b; bind = b || DEFB; padWas = {}; nameKeys(); save(); }
 
 /* ---------- input ----------
@@ -105,6 +108,10 @@ function act(a, on, ms, key) {
   if (hooks.tapGot) { if (on) hooks.tapGot(ms); return; }
   if (app.state !== 'play') { if (on && a === 'pause' && app.state === 'pause') resume(); return; }
   sync(); if (app.G.mode !== 'play') { if (on && a === 'pause') pause(); else if (app.G.mode === 'rec') hooks.recKey(a, on, songAt(ms)); return; }
+  if (app.G.drums && a !== 'star' && a !== 'pause') {
+    // Strumming is the kick pedal. Keys go by position. Buttons on a controller go by colour, so a drum kit's red pad plays the red lane.
+    const b = a[0] === 'g' ? 1 << (key ? a[1] : KIT.indexOf(+a[1])) : 16; app.held = on ? app.held | b : app.held & ~b; if (on) padHit(judge(ms), b); return;
+  }
   actPlay(a, on, judge(ms), key ? S.keystrum : S.strum);
 }
 /* need: must this player strum? Guitars and keyboards do unless told otherwise, each with its own setting. With it off the frets
@@ -147,7 +154,7 @@ addEventListener('gamepadconnected', () => hooks.padSeen()); addEventListener('g
 const touches = new Map(), cv = $('cv');
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); if (app.state !== 'play') return; sync(); const l = laneAt(e.clientX, e.clientY); if (l < 0) return; const b = 1 << l, ms = when(e.timeStamp);
-  touches.set(e.pointerId, b); app.touchHeld |= b; if (app.G.mode === 'rec') hooks.recDown('p' + e.pointerId, b, songAt(ms)); else if (app.G.mode === 'play') tapHit(judge(ms), b, app.touchHeld | app.held);
+  touches.set(e.pointerId, b); app.touchHeld |= b; if (app.G.mode === 'rec') hooks.recDown('p' + e.pointerId, b, songAt(ms)); else if (app.G.drums) padHit(judge(ms), b); else if (app.G.mode === 'play') tapHit(judge(ms), b, app.touchHeld | app.held);
 });
 const lift = e => {
   const b = touches.get(e.pointerId), G = app.G; if (!b) return; touches.delete(e.pointerId); app.touchHeld = 0; touches.forEach(x => app.touchHeld |= x);

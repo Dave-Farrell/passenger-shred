@@ -4,20 +4,6 @@
 const SR = 32000, HI = SR * 2;                              // the guitar is distorted at double rate, then halved, to keep it clean
 const hz = s => 82.407 * 2 ** (s / 12);
 
-const DRUMS = {                                             // k kick, s snare (g quiet), c clap, h closed hat, o open hat
-  boogie: { k: 'x.....x.x..x....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' },
-  big:    { k: 'x.x.....x.x.....', s: '....x.......x...', o: 'x...x...x...x...' },
-  funk:   { k: 'x..x....x.x.....', s: '....x..g.g..x..g', h: 'x.xxx.x.x.xxx.x.' },
-  disco:  { k: 'x...x...x...x...', c: '....x.......x...', h: 'x.xxx.xxx.xxx.xx', o: '..x...x...x...x.' },
-  slow:   { k: 'x......x..x.....', s: '....x.......x...', h: 'x.x.x.x.x.x.x.x.' },
-};
-const BASS = {                                              // [step, length, semitones above the root]
-  eighth: Array.from({ length: 8 }, (_, i) => [i * 2, 1.8, 0]),
-  octave: Array.from({ length: 8 }, (_, i) => [i * 2, 1.5, i % 2 ? 12 : 0]),
-  funk: [[0, 2, 0], [3, 1, 12], [6, 1, 0], [7, 1, 0], [8, 2, 0], [10, 1, 10], [12, 1, 12], [14, 2, 7]],
-  slow: [[0, 5, 0], [6, 2, 0], [8, 4, 7], [13, 3, 0]],
-};
-
 let seed = 22222; const rnd = () => (seed = seed * 16807 % 2147483647) / 1073741823.5 - 1;
 /* Rounds off the corner of a sawtooth or square, which is what stops digital notes from whistling. */
 const blep = (p, d) => p < d ? (p /= d, p + p - p * p - 1) : p > 1 - d ? (p = (p - 1) / d, p * p + p + p + 1) : 0;
@@ -42,8 +28,8 @@ function filter(buf, sr, type, f, q = .707) {
   for (let i = 0; i < buf.length; i++) { const x = buf[i], y = (b0 * x + b1 * x1 + b2 * x2 + 2 * c * y1 - (1 - a) * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; buf[i] = y; } return buf;
 }
 
-function perform({ bpm, tone, bars, ev }) {
-  const st = 15 / bpm, len = Math.ceil((bars.length * 16 * st + 2) * SR), out = new Float32Array(len), low = new Float32Array(len), pad = new Float32Array(len), hi = new Float32Array(len * 2);
+function perform({ bpm, tone, bars, ev }, part) {
+  const st = 15 / bpm, len = Math.ceil((bars.length * 16 * st + 2) * SR), out = new Float32Array(len), kit = new Float32Array(len), low = new Float32Array(len), pad = new Float32Array(len), hi = new Float32Array(len * 2);
   // lead guitar, on its own track so it can drop out when you miss
   for (const e of ev) {
     const t = e.s * st, l = e.l * st * .94, f = hz(e.p), chord = e.m & e.m - 1;
@@ -54,21 +40,21 @@ function perform({ bpm, tone, bars, ev }) {
   const gtr = new Float32Array(len), lag = Math.round(st * 3 * SR); for (let i = 0; i < len; i++) gtr[i] = hi[i * 2] + (i >= lag ? .16 * hi[(i - lag) * 2] : 0);
   // drums, from one second of noise filtered four ways
   const hiss = (type, f) => filter(Float32Array.from({ length: SR }, rnd), SR, type, f), N = { snare: hiss('high', 1400), clap: hiss('band', 1500), hat: hiss('high', 7500), crash: hiss('high', 5000) };
-  const noise = (src, t, l, v) => { const n0 = Math.round(t * SR), n = Math.min(l * SR | 0, len - n0), s = (rnd() + 1) * SR / 2 | 0, k = Math.exp(-6 / n); let e = v; for (let i = 0; i < n; i++) { out[n0 + i] += src[(s + i) % SR] * e; e *= k; } };
+  const noise = (src, t, l, v) => { const n0 = Math.round(t * SR), n = Math.min(l * SR | 0, len - n0), s = (rnd() + 1) * SR / 2 | 0, k = Math.exp(-6 / n); let e = v; for (let i = 0; i < n; i++) { kit[n0 + i] += src[(s + i) % SR] * e; e *= k; } };
   const hit = {
-    k: t => note(out, SR, 'sine', 150, t, .24, .95, { ring: 1, to: 44, a: .001 }),
-    s: t => { noise(N.snare, t, .17, .55); note(out, SR, 'tri', 190, t, .1, .4); },
+    k: t => note(kit, SR, 'sine', 150, t, .24, .95, { ring: 1, to: 44, a: .001 }),
+    s: t => { noise(N.snare, t, .17, .55); note(kit, SR, 'tri', 190, t, .1, .4); },
     g: t => noise(N.snare, t, .06, .12),
-    c: t => { for (const x of [0, .012, .024]) noise(N.clap, t + x, .13, .7); note(out, SR, 'tri', 185, t, .08, .28); },
+    c: t => { for (const x of [0, .012, .024]) noise(N.clap, t + x, .13, .7); note(kit, SR, 'tri', 185, t, .08, .28); },
     h: t => noise(N.hat, t, .05, .2), o: t => noise(N.hat, t, .16, .28),
   };
   bars.forEach((b, i) => {
     const T = i * 16 * st;
     if (b.drums === 'end') { hit.k(T); noise(N.crash, T, 1.8, .45); note(low, SR, 'saw', hz(b.root - 12), T, 14 * st, .4); return; }
     if (b.first && i) noise(N.crash, T, 1.4, .36);
-    for (const [k, row] of Object.entries(DRUMS[b.drums])) for (let j = 0; j < 16; j++) if (row[j] !== '.') hit[row[j] === 'g' ? 'g' : k](T + j * st);
+    for (const [k, row] of Object.entries(b.drums)) for (let j = 0; j < 16; j++) if (row[j] !== '.') hit[row[j] === 'g' ? 'g' : k](T + j * st);
     if (b.last) { hit.s(T + 14 * st); hit.s(T + 15 * st); }
-    for (const [j, l, p] of BASS[b.bass]) note(low, SR, 'saw', hz(b.root - 12 + p), T + j * st, l * st, .36);
+    for (const [j, l, p] of b.bass) note(low, SR, 'saw', hz(b.root - 12 + p), T + j * st, l * st, .36);
     if (!b.pad) return; const [kind, voicing] = b.pad;
     for (const x of voicing) {
       const f = hz(b.root + x), ph = (rnd() + 1) / 2;
@@ -77,8 +63,11 @@ function perform({ bpm, tone, bars, ev }) {
       if (kind === 'keys') for (const j of [2, 6, 11]) { note(out, SR, 'sine', f * 2, T + j * st, .5, .085, { ring: 1 }); note(out, SR, 'sine', f * 8, T + j * st, .1, .02, { ring: 1 }); }
     }
   });
-  filter(low, SR, 'low', 700); filter(pad, SR, 'low', 2200); for (let i = 0; i < len; i++) out[i] = Math.tanh((out[i] + low[i] + pad[i]) * .8);
-  const level = (x, peak) => { let m = 1e-9; for (let i = 0; i < len; i++) m = Math.max(m, Math.abs(x[i])); const o = new Int16Array(len); for (let i = 0; i < len; i++) o[i] = x[i] / m * peak * 32767; return o; };
-  return { rate: SR, gtr: level(gtr, .34), band: level(out, .62) };
+  filter(low, SR, 'low', 700); filter(pad, SR, 'low', 2200); for (let i = 0; i < len; i++) out[i] = Math.tanh((out[i] + kit[i] + low[i] + pad[i]) * .8);
+  // The player's instrument goes on its own track so it can drop out on a miss. The other track is the whole mix with that taken away,
+  // so the two add up to the same recording whichever part is being played.
+  const loud = x => { let m = 1e-9; for (let i = 0; i < len; i++) m = Math.max(m, Math.abs(x[i])); return m; }, kg = .34 / loud(gtr) * 32767, kb = .62 / loud(out) * 32767, a = new Int16Array(len), b = new Int16Array(len), own = part === 'bass' ? low : kit, cap = v => Math.max(-32767, Math.min(32767, v));
+  for (let i = 0; i < len; i++) { const g = gtr[i] * kg, mix = out[i] * kb; if (part === 'guitar') { a[i] = g; b[i] = mix; } else { const x = Math.tanh(own[i] * .8) * kb; a[i] = x; b[i] = cap(mix - x + g); } }
+  return { rate: SR, gtr: a, band: b };
 }
-onmessage = e => { const r = perform(e.data.song); postMessage({ id: e.data.id, ...r }, [r.gtr.buffer, r.band.buffer]); };
+onmessage = e => { const r = perform(e.data.song, e.data.part); postMessage({ id: e.data.id, ...r }, [r.gtr.buffer, r.band.buffer]); };
