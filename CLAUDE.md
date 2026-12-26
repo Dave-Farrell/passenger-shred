@@ -13,6 +13,7 @@ Plain JavaScript modules, no build step, no dependencies, no web fonts, no reque
 - `site/js/rules.js`: how a hit is graded, stars, results verdict. Tune the feel here.
 - `site/js/game.js`: hit rules, input, frame loop. Other modules plug into `hooks`.
 - `site/js/scene.js`: everything on the canvas. `PLACES` holds the four locations.
+- `site/js/show.js`: the combo effects on the road. When they happen is in `rules.js` (`heatOf`, `SHOUT`, `shoutDue`).
 - `site/js/lettering.js`: the striped letters, drawn from line skeletons.
 - `site/js/soundtrack.js`: the original songs as data. `site/js/synth.js`: the background worker that plays them (a classic script, no imports).
 - `site/js/formats.js`: .chart, .mid, .sng, .zip. `site/js/library.js`: IndexedDB, adding, saving, backups. `site/js/downloads.js`: resumable downloads.
@@ -38,6 +39,8 @@ Service workers and Home Screen offline use need HTTPS (localhost is exempt).
 - **Drums:** lanes are red, yellow, blue, green, kick (`KIT` in `core.js` gives the colours). Each pad is a note of its own with `padHit()`, never a chord, and a hit never writes off an earlier note. Keys go by position, controller buttons by colour, any strum is the kick. The kick is drawn as a bar.
 - **Your instrument's track:** `buf.gtr` is the part being played, whichever it is, and `buf.band` the rest. `stems()` picks the files. `buf.own` says how a mix was split.
 - **Drawing:** one 2D canvas. Backdrop, palms, notes and score panel are painted once and stamped. Avoid adding paths, gradients or text to the per-frame code. `draw()` is given the time one refresh ahead, because that is when the frame is seen. `pace()` lowers the resolution if frames run late.
+- **Combo show:** at 10, 20, 30 and 50 notes in a row it adds stars, stripes beside the road, longer stripes and sunbeams, and a miss takes it all away. `SHOUT` ("Key Board Warrior", spelled the way the owner asked for) appears after 30 in a row and 10 seconds without a miss, then every 30 seconds. `prepare()` paints everything once and fits the words into the sky, clear of the notes. `S.combo` switches it off, `still()` keeps the dashes, the beams and the words from moving.
+- **Measuring drawing cost:** counting frames hides it, and timing whole pictures is erratic (it once blamed the stripes for 3 ms that were not theirs). Draw just the thing in question a few hundred times, copy the canvas to a fresh one and read a pixel back, so the clock stops when the graphics chip has finished, and compare mixed rounds.
 - **Modes:** `G.mode` is `play`, `rec` or `prev` (chart maker recording and preview).
 - **Memory:** one song is decoded at a time, and its stems are mixed to two buffers (your part and the band) as they decode.
 - **Soundtrack:** recorded by the worker on first use and kept in the `audio` store as `ost1:<id>` (`ost1:<id>:bass` and `:drums` for the other parts, recorded when first picked). `DRUMS` and `BASS` in `soundtrack.js` feed both the synth and the notes. Change the `ost1` prefix if the sound changes. `builtin` keeps the original's notes so old scores still count.

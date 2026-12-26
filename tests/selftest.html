@@ -71,13 +71,23 @@ const TESTS = {
   async 'Automatic charting finds the tempo and places notes'() { const m = await mod('studio'), l = await mod('library'), x = s.songs.find(x => x.id === 'ost-biscayne'), b = await l.ready(x), on = m.onsets(b), d = m.draft(on, { bpm: 122 }), real = x.chart.diffs[3], near = d.filter(n => real.some(r => Math.abs(r.t - n.t) < .06)).length; ok(d.length > 100 && d.length < 900, d.length + ' notes'); ok(new Set(d.map(n => n.m)).size >= 5, 'uses the lanes'); return `${d.length} notes`; },
   async 'Keyboard: hold F1 to F5 or A S D F G and strum with Enter or Space'() { return keyboard(true); },
   async 'Keyboard: F1 to F5 and A S D F G play the notes by themselves when strumming is off'() { return keyboard(false); },
+  async 'A long run builds the show, and a great one says Key Board Warrior'() {
+    const r = await mod('rules'), l = await mod('library'), a = await mod('audio'), g = await mod('game'), sc = await mod('scene');
+    eq([0, 9, 10, 19, 20, 29, 30, 49, 50, 900].map(r.heatOf), [0, 0, 1, 1, 2, 2, 3, 3, 4, 4], 'steps'); eq(r.SHOUT, 'Key Board Warrior', 'the words');
+    eq([[29, 60, 0], [30, 9.9, 0], [30, 10, 0], [400, 39, 1], [400, 40, 1]].map(x => r.shoutDue(...x)), [false, false, true, false, true], 'when it is said');
+    const x = s.songs.find(x => x.id === 'ost-strut'); s.S.part = 'guitar'; l.choose(x); await a.unlock(); x.buf = await l.ready(x); sc.setScene('play', 'miami'); g.begin(x, x.chart.diffs[3], 20, 1, 'play');
+    // the colour of one spot just beside the road, after three seconds of a run
+    const cv = w.document.getElementById('cv'), k = cv.width / w.innerWidth, X = w.innerWidth / 2 + Math.min(w.innerWidth * .47, w.innerHeight * .46) * 1.108, G = s.G; let ms = w.performance.now();
+    const spot = (run, on = true) => { s.S.combo = on; for (let i = 0; i < 60; i++) { G.streak = run; sc.draw(1, ms += 50, 1); } return [...cv.getContext('2d').getImageData(Math.round(X * k), Math.round(w.innerHeight * .84 * k), 1, 1).data].slice(0, 3); };
+    const plain = spot(0); eq(spot(35), [251, 202, 85], 'the stripe beside the road'); eq(spot(0), plain, 'gone after a miss'); eq(spot(35, false), plain, 'nothing when switched off'); s.S.combo = true; w.document.getElementById('pauseB').click(); w.document.getElementById('quit').click();
+  },
   async 'Keyboard: drums with F1 to F4 or A S D F, and Space, Enter or F5 for the kick'() { return keyboard(true, 'drums'); },
   async 'A perfect player hits every note by touch, even when the device hitches'() {   // the last half minute of a song, through to the results screen. Presses carry the time they were made, as in a real browser, and every 12th note the page freezes for 200 ms and then again for 100 ms
     
     s.S.rate = 1; s.S.diff = 3; const l = await mod('library'), a = await mod('audio'), x = s.songs.find(x => x.id === 'ost-strut'), g = await mod('game'); l.choose(x); await a.unlock(); x.buf = await l.ready(x); (await mod('scene')).setScene('play', 'malibu'); g.begin(x, x.chart.diffs[3], 40, 1, 'play');
     const G = s.G, cv = w.document.getElementById('cv'), lane = Math.min(w.innerWidth * .47, w.innerHeight * .46); const from = G.cur, all = G.notes.length - from; let i = from, id = 100, tick = 0, held = 0, froze = -1;
     const bot = w.setInterval(() => { const pt = w.performance.now(); if (s.state !== 'play') { tick = 0; return; } if (tick) held = Math.max(held, pt - tick); tick = pt; const now = a.judge(pt); if (i % 12 === 6 && froze !== i && i < G.notes.length && G.notes[i].t - now < .03) { froze = i; const stall = n => { const z = w.performance.now(); while (w.performance.now() - z < n); }; stall(200); w.setTimeout(stall, 0, 100); return; } while (i < G.notes.length && G.notes[i].t <= now) { const n = G.notes[i++], stamp = pt - (now - n.t) * 1000; for (let f = 0; f < 5; f++) if (n.m >> f & 1) { const p = id++; const ev = new w.PointerEvent('pointerdown', { pointerId: p, clientX: w.innerWidth / 2 + (f - 2) * .4 * lane, clientY: w.innerHeight * .84 }); Object.defineProperty(ev, 'timeStamp', { value: stamp }); cv.dispatchEvent(ev); w.setTimeout(() => w.dispatchEvent(new w.PointerEvent('pointerup', { pointerId: p })), Math.max(30, n.len * 1000 + 20)); } } }, 2);
-    await until(() => s.state === 'end', 'song ends', 120000); w.clearInterval(bot); const e = G.err.slice().sort((x, y) => x - y); eq([G.hit, G.best], [all, all], `hits and longest run, with hitches up to ${Math.round(held)} ms`); return `${G.hit} notes, ${G.score.toLocaleString()} points, none lost to hitches of up to ${Math.round(held)} ms, worst timing error ${Math.max(...e.map(Math.abs)).toFixed(1)} ms`;
+    await until(() => s.state === 'end', 'song ends', 120000); w.clearInterval(bot); const e = G.err.slice().sort((x, y) => x - y); eq([G.hit, G.best, G.shouts], [all, all, 1], `hits, longest run and Key Board Warriors, with hitches up to ${Math.round(held)} ms`); ok(w.document.getElementById('endD').textContent.includes('Key Board Warrior!'), 'the results say it too'); return `${G.hit} notes, ${G.score.toLocaleString()} points, none lost to hitches of up to ${Math.round(held)} ms, worst timing error ${Math.max(...e.map(Math.abs)).toFixed(1)} ms`;
   },
 };
 /* Play the last few seconds of a song from the keyboard. Every key must be kept from the browser, or F5 would reload the page mid-song. */
@@ -90,7 +100,7 @@ async function keyboard(strum, part = 'guitar') {
 }
 const mbs = n => Math.round(n / 1000) + ' KB';
 /* Four lanes that share nothing: the library chain runs in order, the others stand alone. */
-const names = Object.keys(TESTS), LANES = { download: names.filter(n => /download|Keyboard: (hold|F1)/.test(n)), player: names.filter(n => /perfect player|charting/.test(n)), parts: names.filter(n => /drums record|drums with/.test(n)) }; LANES.library = names.filter(n => !LANES.download.includes(n) && !LANES.player.includes(n) && !LANES.parts.includes(n));
+const names = Object.keys(TESTS), LANES = { download: names.filter(n => /download|Keyboard: (hold|F1)/.test(n)), player: names.filter(n => /perfect player|charting/.test(n)), parts: names.filter(n => /drums record|drums with|long run/.test(n)) }; LANES.library = names.filter(n => !LANES.download.includes(n) && !LANES.player.includes(n) && !LANES.parts.includes(n));
 const line = (t, c) => { const li = out.appendChild(document.createElement('li')); li.textContent = t; li.className = c; };
 if (LANE) (async () => {
   let bad = 0; const say = (t, c) => { if (c === 'bad') bad++; line(t, c); parent.postMessage({ lane: LANE, t, c }, '*'); };

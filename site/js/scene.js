@@ -3,6 +3,7 @@
 import { $, S, KIT, app, LANES, SHADE, still, clamp, mm } from './core.js';
 import { au } from './audio.js';
 import { drawWord } from './lettering.js';
+import * as show from './show.js';
 
 export const FACE = 'Futura,"Futura PT","Century Gothic","URW Gothic","Avenir Next","Trebuchet MS",sans-serif';
 const cv = $('cv');
@@ -61,10 +62,12 @@ function sprite(name, ink) {
 /* The waterline stays outside the row of palms, so none of them stand in the sea. */
 const shoreAt = y => view.cx - (y - view.hy) * view.hw * 2.1 / (view.sy - view.hy);
 
+const sunSize = () => Math.max(view.H * .062, Math.min(view.W, view.H) * .07), sunAt = () => [view.W * PLACES[place].sun[0], view.hy - sunSize() * (place === 'mulholland' ? 2.1 : .72)];
+
 /* ---------- the painted backdrop ---------- */
 function paint() {
   const { W, H, D, cx, hy, sy, hw } = view, P = PLACES[place]; bg = blank(W * D, H * D); const c = bg.getContext('2d', { alpha: false }), r = seeded(place.length * 131 + 7); c.scale(D, D); const shore = y => shoreAt(y);
-  const sx = W * P.sun[0], R = Math.max(H * .062, Math.min(W, H) * .07), syy = hy - R * (place === 'mulholland' ? 2.1 : .72);
+  const R = sunSize(), [sx, syy] = sunAt();
   c.fillStyle = P.sky[0]; c.fillRect(0, 0, W, H);
   const n = P.sky.length; for (let i = 1; i < n; i++) { c.fillStyle = P.sky[i]; c.beginPath(); c.arc(sx, syy, R * (1.5 + (n - 1 - i) * (W > H ? 1.35 : 1.1)), 0, 7); c.fill(); }
   c.fillStyle = P.sun[1]; c.beginPath(); c.arc(sx, syy, R, 0, 7); c.fill();
@@ -143,12 +146,13 @@ export function size() {
   const dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight, dash = document.querySelector('.dash').offsetTop || H * .56, D = dpr * (S.qual === 'low' ? .6 : S.qual === 'high' ? 1 : qual);
   cv.width = Math.round(W * D); cv.height = Math.round(H * D);
   Object.assign(view, { W, H, D, cx: W / 2, hy: mode === 'play' ? H * .27 : Math.min(H * .42, dash * .74), sy: H * .84, hw: Math.min(W * .47, H * .46) });
-  hudKey = ''; words.clear(); paint(); stampGems();
+  hudKey = ''; words.clear(); paint(); stampGems(); if (mode === 'play') show.prepare(view, ...sunAt(), blank);
 }
 let timer = 0; addEventListener('resize', () => { clearTimeout(timer); timer = setTimeout(size, 60); });
 // Safari can report the old size just after the iPad is turned, or say nothing at all, so look again now and then.
 setInterval(() => { if (view.W && (innerWidth !== view.W || innerHeight !== view.H)) size(); }, 400);
 export function setScene(m, where, kit = false) { const p = PLACES[where] ? where : 'malibu'; if (m === mode && p === place && kit === drums && bg) return; mode = m; place = p; drums = kit; size(); }
+export const curtain = show.reset;                          // a new song starts with an empty stage
 /** Draw fewer pixels when the device can't keep up: a softer picture beats a late note. */
 export function pace(G, dt) {
   G.fr++; G.ft += dt; if (dt > .021) G.slow++;
@@ -223,11 +227,13 @@ function gem(G, n, p) {
 export function draw(t, ms, mult) {
   const { W, H, D, cx, sy, hw } = view, G = app.G; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(bg, 0, 0); g.setTransform(D, 0, 0, D, 0, 0); const L = look(), s = still() ? .06 : Math.max(0, t + 5) / L * .55;
   if (PLACES[place].sea && !still()) { g.fillStyle = PLACES[place].sun[1]; const sx = W * PLACES[place].sun[0]; for (let i = 0; i < 12; i++) { const a = Math.sin(ms / 420 + i * 2.4); if (a < .1) continue; g.globalAlpha = a * .7; const y = view.hy + 5 + i * i * H * .0024; const x = sx + Math.sin(i * 9.1) * H * .05 - 6 - i, w = 12 + i * 2.4; if (x + w < shoreAt(y)) g.fillRect(x, y, w, 1.5 + i * .14); } g.globalAlpha = 1; }
+  if (G && mode === 'play') show.beamsAt(g, G, ms);
   roadside(s);
   if (!G) {                                                 // menus: just the open road and its centre line
     g.fillStyle = '#f3b93f'; for (let i = 9; i >= 0; i--) { const z = i * .13 + .13 - s % .13, a = persp(z), b = persp(z - .055); if (z < -.1) continue; g.beginPath(); g.moveTo(cx - hw * .022 * a, Y(a)); g.lineTo(cx + hw * .022 * a, Y(a)); g.lineTo(cx + hw * .022 * b, Y(b)); g.lineTo(cx - hw * .022 * b, Y(b)); g.fill(); }
     return;
   }
+  if (mode === 'play') show.stripes(g, G, s, persp);
   const B = G.song.chart.beats; while (G.beat < B.length && B[G.beat] < t) G.beat++;
   for (let i = G.beat; i < B.length && B[i] < t + L; i++) { const p = persp((B[i] - t) / L); g.fillStyle = i % 4 ? '#f6e7c422' : '#f6e7c466'; g.fillRect(cx - hw * p, Y(p) - p * 1.5, hw * 2 * p, p * 3); }
   const h = app.held | app.touchHeld; for (let f = 0; f < 5; f++) stamp(G.drums ? KIT[f] : f, h >> f & 1 ? 7 : 6, X(f, 1), sy, 1);
@@ -240,6 +246,7 @@ export function draw(t, ms, mult) {
     if (a >= 0 && a < 1) { g.globalAlpha = 1 - a; g.strokeStyle = '#fff3d6'; g.lineWidth = 6 * (1 - a) + 1; g.beginPath(); g.ellipse(X(f, 1), sy - a * 12, hw * .18 * (1 + a * .7), hw * .08 * (1 + a * .7), 0, 0, 6.3); g.stroke(); g.globalAlpha = 1; }
     else if (G.sus && G.sus.m >> f & 1) { const r = hw * (.1 + .02 * Math.sin(ms / 40)); g.fillStyle = '#fff3d6'; g.beginPath(); g.ellipse(X(f, 1), sy, r, r * .42, 0, 0, 6.3); g.fill(); }
   }
+  if (mode === 'play') show.front(g, G, ms, X);
   flash(G, ms); drawHud(G, mult, t);
   if (t < au.from && app.state === 'play') leader((au.from - t) / au.rate);
   if (app.state === 'count') leader(Math.max(.01, (app.countEnd - ms) / 500));

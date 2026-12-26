@@ -8,7 +8,7 @@ import { setScene, size, PLACE_NAMES, quality } from './scene.js';
 import { begin, resume, star, pause, hooks, setBind, DEFB, restPad, lit, frame, refresh, stayAwake } from './game.js';
 import * as studio from './studio.js';
 import { wordSvg, logoSvg } from './lettering.js';
-import { starsFor, verdict } from './rules.js';
+import { starsFor, verdict, SHOUT } from './rules.js';
 
 const inClaude = !!(window.claude && window.claude.use);
 const when = e => { const n = performance.now(), d = n - e.timeStamp; return d >= 0 && d < 150 ? e.timeStamp : n; };
@@ -71,7 +71,7 @@ hooks.finish = G => {
   $('endT').innerHTML = wordSvg(verdict(p)); $('stars').innerHTML = STAR.repeat(5); $('stars').setAttribute('aria-label', `${st} of 5 stars`); [...$('stars').children].forEach((x, i) => x.classList.toggle('on', i < st));
   $('endS').textContent = G.score.toLocaleString();
   const grades = Object.entries(G.grades).map(([a, b]) => `${a} ${b}`).join(', ');
-  $('endD').textContent = `${Math.round(p * 100)}% of notes hit (${G.hit} of ${n}). Longest run ${G.best}.${grades ? ' ' + grades + '.' : ''} ${G.song.name}, ${DIFF[S.diff]} ${G.part}${full ? '' : `, practice at ${Math.round(G.rate * 100)}%, so the score isn't kept`}.${rec ? ' New best score.' : ''}`;
+  $('endD').textContent = `${Math.round(p * 100)}% of notes hit (${G.hit} of ${n}). Longest run ${G.best}.${G.shouts ? ` ${SHOUT}${G.shouts > 1 ? ` ${G.shouts} times` : ''}!` : ''}${grades ? ' ' + grades + '.' : ''} ${G.song.name}, ${DIFF[S.diff]} ${G.part}${full ? '' : `, practice at ${Math.round(G.rate * 100)}%, so the score isn't kept`}.${rec ? ' New best score.' : ''}`;
   const w = WINDOWS[S.win], bins = new Array(21).fill(0); for (const e of G.err) bins[Math.max(0, Math.min(20, Math.round((e / w + 1) * 10)))]++; const top = Math.max(1, ...bins);
   $('bars').replaceChildren(...bins.map((v, i) => { const b = el('i', { className: i === 10 ? 'mid' : '' }); b.style.height = v / top * 100 + '%'; return b; })); $('hist').hidden = !G.err.length;
   const fps = G.ft ? Math.round(G.fr / G.ft) : 60, e = G.err.slice().sort((a, b) => a - b), med = e.length >= 20 ? Math.round(e[e.length >> 1]) : 0; fixBy = Math.abs(med) >= 12 ? med : 0;
@@ -196,6 +196,7 @@ const TABS = {
     seg('qual', 'Sharpness', [['auto', 'Automatic'], ['low', 'Save battery'], ['high', 'Always full']], 'Automatic softens the picture only if the device falls behind.', () => size()),
     flip('still', 'Hold the scenery still', 'Only the notes move. Worth trying if you get carsick.'),
     flip('grain', 'Film grain', 'Painted into the backdrop, so it adds no lag.', () => size()),
+    flip('combo', 'Combo effects', 'Stars, stripes and big words when you hit a long run of notes.'),
     flip('fast', 'Direct drawing', 'Lowest screen lag where the browser supports it. If you see flicker, turn this off and reopen the game.'),
     flip('fps', 'Show frame rate', 'Displays the speed and sharpness while you play.')],
   Controls: [

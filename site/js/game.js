@@ -1,8 +1,8 @@
 // The game itself: hit rules, input from guitar, keys and touch, and the frame loop.
 import { $, S, KIT, app, save, show, pop, top1, winS } from './core.js';
 import { au, sync, resync, songAt, judge, playSong, stopSong, mute, clackNow, duration } from './audio.js';
-import { draw, laneAt, pace } from './scene.js';
-import { gradeHit } from './rules.js';
+import { draw, laneAt, pace, curtain } from './scene.js';
+import { gradeHit, shoutDue } from './rules.js';
 
 /* Things other modules plug in, so this file never has to know about menus or the chart maker. */
 export const hooks = { finish() {}, pauseMenu() {}, stopStudio() {}, recKey() {}, recDown() {}, recUp() {}, calTap: null, tapGot: null, mapGot: null, hidden() {}, padSeen() {} };
@@ -14,9 +14,9 @@ export function stayAwake(on) { try { if (on) navigator.wakeLock.request('screen
 export function begin(song, notes, at, rate, mode, part = 'guitar') {
   notes = notes.map(n => ({ ...n, st: 0, held: false, paid: 0 })); const ph = {}; for (const n of notes) if (n.sp >= 0) ph[n.sp] = (ph[n.sp] || 0) + 1;
   const last = notes[notes.length - 1];
-  app.G = { song, mode, part, drums: part === 'drums', notes, rate, cur: 0, draw: 0, beat: 0, score: 0, streak: 0, best: 0, hit: 0, sp: 0, spOn: false, ph, pend: 0, hold: 0, held: 0, lastHopo: -9, sus: null, err: [], grades: {}, word: null, count: 0, fr: 0, ft: 0, slow: 0, stem: mode === 'play' && !!song.buf.gtr,
+  app.G = { song, mode, part, drums: part === 'drums', notes, rate, cur: 0, draw: 0, beat: 0, score: 0, streak: 0, best: 0, hit: 0, sp: 0, spOn: false, ph, pend: 0, hold: 0, held: 0, lastHopo: -9, sus: null, err: [], grades: {}, word: null, since: 0, said: 0, shout: -1e9, shouts: 0, count: 0, fr: 0, ft: 0, slow: 0, stem: mode === 'play' && !!song.buf.gtr,
     end: Math.max(last && mode === 'play' ? last.t + last.len + 2 : 0, duration(song.buf)) };
-  playSong(song.buf, at, rate, 2.6);
+  playSong(song.buf, at, rate, 2.6); curtain();
   const G = app.G; while (G.cur < notes.length && notes[G.cur].t < at) G.cur++;
   letGo(); app.state = 'play'; show(''); if (document.activeElement) document.activeElement.blur(); stayAwake(true);
 }
@@ -34,12 +34,13 @@ au.onInterrupt = pause;
 /* ---------- hit rules ---------- */
 export const fits = (n, h) => n.m === 0 ? h === 0 : pop(n.m) > 1 ? h === n.m : h > 0 && top1(h) === top1(n.m);
 const silence = on => { if (app.G.stem) mute(on); };
-function breakStreak() { app.G.streak = 0; silence(true); }
+function breakStreak() { app.G.streak = app.G.said = 0; silence(true); }
 function miss(n) { n.st = 2; breakStreak(); if (n.sp >= 0) app.G.ph[n.sp] = -1; }
 function hit(i, t) {
   const G = app.G; if (!G.drums) for (let j = G.cur; j < i; j++) if (!G.notes[j].st) miss(G.notes[j]);
   const n = G.notes[i], off = (t - n.t) * 1000 / G.rate, grade = gradeHit(off, winS() * 1000) || {}, bonus = grade.bonus >= 0 ? grade.bonus : 1;
-  n.st = 1; G.err.push(off); if (!G.drums) G.cur = i + 1; G.hit++; G.streak++; G.best = Math.max(G.best, G.streak);
+  n.st = 1; G.err.push(off); if (!G.drums) G.cur = i + 1; G.hit++; if (!G.streak++) G.since = t; G.best = Math.max(G.best, G.streak);
+  if (shoutDue(G.streak, (t - G.since) / G.rate, G.said)) { G.said++; G.shouts++; G.shout = performance.now(); }
   G.score += Math.round(50 * Math.max(1, pop(n.m)) * mult() * bonus); silence(false); G.pend = 0;
   if (grade.name) { G.grades[grade.name] = (G.grades[grade.name] || 0) + 1; G.word = { name: grade.name, at: performance.now() }; }
   for (let f = 0; f < 5; f++) if (n.m >> f & 1 || !n.m) app.fx[f] = performance.now();

@@ -1,7 +1,7 @@
 // Offline copy of the game. Change VERSION on every release: that is what makes devices pick up new files.
 const VERSION = 'shred-77-4';
 const FILES = ['./', 'style.css', 'manifest.json', 'icon.png', 'js/core.js', 'js/rules.js', 'js/audio.js', 'js/soundtrack.js', 'js/synth.js', 'js/formats.js',
-  'js/library.js', 'js/downloads.js', 'js/lettering.js', 'js/scene.js', 'js/game.js', 'js/studio.js', 'js/main.js'];
+  'js/library.js', 'js/downloads.js', 'js/lettering.js', 'js/scene.js', 'js/show.js', 'js/game.js', 'js/studio.js', 'js/main.js'];
 
 /* All or nothing: a new version is used only once every file of it is saved, so a dropped connection can never leave
    half of one version mixed with half of another. Each file is retried, because the first visit may be on bad wifi. */

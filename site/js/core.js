@@ -23,7 +23,7 @@ export const DEFAULTS = {
   out: 0, offs: [null, null, null],                         // lag correction remembered per output (speaker, wired, Bluetooth)
   win: 1, rate: 1, lefty: false,
   band: 1, gtr: 1, fxv: .5,
-  place: 'auto', qual: 'auto', still: false, grain: true, fast: true, fps: false,
+  place: 'auto', qual: 'auto', still: false, grain: true, combo: true, fast: true, fps: false,
   stars: {}, last: null,
 };
 export const S = { ...DEFAULTS };
