@@ -86,7 +86,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:38px;border:0;border-radiu
 
 @media(max-width:760px){
   .console{grid-template-columns:minmax(0,1fr);gap:16px}.deck{order:0}.cols{grid-template-columns:minmax(0,1fr)}
-  #list{flex:none;height:clamp(140px,100vh - 640px,440px)}.dial{padding-top:28px}#nowA{display:none}
+  #list{flex:none;height:clamp(140px,100vh - 640px,360px)}.dial{padding-top:28px}#nowA{display:none}
   .logo{width:calc(100vw - 40px)}#lamp{margin:0;flex:1 0 100%}nav{display:grid;grid-template-columns:repeat(4,1fr);margin-top:14px;gap:8px}nav button{padding:4px;font-size:14px;line-height:1.15}#lamp{grid-column:1/-1}.dash{padding-top:18px}
 }
 @media(max-height:560px) and (min-width:620px){
@@ -96,5 +96,7 @@ input[type=range]::-moz-range-thumb{width:26px;height:38px;border:0;border-radiu
 @media(max-width:760px) and (max-height:760px){
   .logo{width:min(100vw - 40px,29vh)}#logo{padding-top:max(10px,env(safe-area-inset-top))}.dash{padding-top:14px}.console{gap:12px}.keys{margin-top:8px}.deck .keys button,.sortbar button,.sortbar #find{min-height:40px}.dial{padding:24px 14px 6px}.dial b{font-size:19px}.deck .go{min-height:46px;margin-top:10px}.sortbar{margin-bottom:10px}#list{height:clamp(112px,100vh - 530px,220px);min-height:0}nav{margin-top:12px}nav button{min-height:42px}
 }
-@media(min-height:561px) and (min-width:761px){.console{min-height:min(42vh,470px)}}
+@media(min-height:561px) and (min-width:761px) and (orientation:landscape){.console{min-height:min(42vh,470px)}}
+/* an iPad held upright: the list goes underneath, across the whole width */
+@media(min-width:761px) and (orientation:portrait){.console{grid-template-columns:minmax(0,1fr);gap:18px}.deck{order:0}#list{flex:none;height:clamp(176px,100vh - 880px,440px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
