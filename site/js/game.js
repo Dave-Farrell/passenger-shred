@@ -115,8 +115,9 @@ function actPlay(a, on, t, need) {
 }
 const downKeys = new Set(), who = f => { for (const a in bind) if (bind[a].some(f)) return a; }, typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox';
 addEventListener('keydown', e => {
-  // F1 to F5 are frets, and browsers use them for help, search and refresh. Only the main menu leaves them alone.
-  if (/^F[1-5]$/.test(e.code) && !e.altKey && !e.ctrlKey && !e.metaKey && (app.state !== 'menu' || lit.on || hooks.mapGot)) e.preventDefault();
+  // F1 to F5 are frets, and their neighbours get hit by accident. Browsers use them all: F6 moves the keyboard out of the page, after which F5
+  // would reload it, and F7 opens a question. Only the main menu leaves them alone. F11 (full screen) and F12 always work.
+  if (/^F([1-9]|10)$/.test(e.code) && !e.altKey && !e.ctrlKey && !e.metaKey && (app.state !== 'menu' || lit.on || hooks.mapGot)) e.preventDefault();
   if (hooks.mapGot) { e.preventDefault(); if (!e.repeat) hooks.mapGot({ k: e.code || e.key }); return; }
   const c = e.code || e.key, a = who(x => x.k === c); if (!a || typing(e) || (app.state !== 'play' && !hooks.calTap && !hooks.tapGot && a !== 'pause' && !lit.on)) return;
   if (app.state === 'play' || hooks.calTap || hooks.tapGot) e.preventDefault(); if (downKeys.has(c)) return; downKeys.add(c); act(a, true, when(e.timeStamp), true);
