@@ -1,0 +1,28 @@
+# Passenger Shred
+
+A five-fret guitar rhythm game for the passenger seat. It runs in the browser, looks like a 1970s road movie, and plays with no signal at all.
+
+## Play it with nothing to install
+
+1. **Put the `site` folder on any host with an https address.** Cloudflare Pages and Netlify let you drag the folder into a web page. For GitHub Pages, push this whole project to a repository and set Settings, Pages, Source to GitHub Actions; after that every push updates the game.
+2. **Open that address once on good wifi**, in Safari on the iPad. Wait for the green light: "Road ready: plays with no signal".
+3. **Share, then Add to Home Screen**, and open it from that icon from then on.
+
+After that the game never needs a connection. Everything it runs on, including your songs, is on the iPad. Songs you add in Safari and songs you add in the Home Screen app may be kept separately, so add your songs from the icon.
+
+## Songs
+
+- **Four original songs are built in.** They are written as notes and played by a synthesizer, so they add almost nothing to the download.
+- **Add songs** takes `.sng` files, `.zip` files, or a `.chart` or `.mid` file selected together with its audio.
+- **Make a chart** turns any audio file into a playable song. "Draft it for me" writes a first version by listening to it.
+- **Glove box** is where songs are stored. Save one song or all of them as a file, load them on another device, or download songs from a link. Downloads pick up where they stopped after lost signal.
+
+To keep songs on your own site and download them on the road, put `.sng` or `.zip` files in `site/songs`, run `python tools/stock-songs.py`, and upload the folder again. They then show up in the Glove box. Only do this with songs you have the right to share: anyone with the address can fetch them. Git ignores that folder on purpose, so this works on drag-and-drop hosts and not through GitHub Pages.
+
+## Lowest lag
+
+- Use the iPad's speaker or wired headphones. Bluetooth adds a delay no game can remove, only correct for.
+- Settings, Sound, **Run lag test** once for each way you listen. The game remembers a correction for speaker, wired and Bluetooth.
+- Turn off Low Power Mode, which halves the frame rate.
+
+See `CLAUDE.md` for how it works.

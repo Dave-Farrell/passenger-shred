@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Passenger Shred</title>
+<meta name="claude:search" content="A five-fret guitar rhythm game played in the browser, styled as a 1970s road movie. Colored notes roll down a sunset highway past palm trees and the player hits them in time by touch, keyboard or guitar controller. Songs are 8-track tapes on a walnut dashboard. It has four original songs, four difficulties, lag calibration, button mapping, song storage, loads .sng, .zip, .chart and .mid songs, and turns any audio file into a playable song. Similar to Guitar Hero or Clone Hero.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shred">
+<meta name="theme-color" content="#2a120c">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="cv" aria-label="The road, with notes rolling toward you"></canvas>
+<button id="pauseB" hidden aria-label="Pause"><i></i><i></i></button>
+<button id="spB" hidden>Star</button>
+
+<main id="menu">
+  <header id="logo"></header>
+  <section class="dash" aria-label="Dashboard">
+    <div class="console">
+      <div class="deck">
+        <div class="dial"><div class="scale"></div><i id="needle"></i><b id="nowT"></b><span id="nowA"></span><span id="nowS"></span></div>
+        <div class="keys" id="diffs" role="group" aria-label="Difficulty"></div>
+        <button class="go" id="play">Play</button>
+      </div>
+      <div class="shelf">
+        <input type="search" id="find" placeholder="Find a song" aria-label="Find a song" hidden>
+        <div id="list"></div>
+      </div>
+    </div>
+    <nav>
+      <button id="add">Add songs</button><button id="libB">Glove box</button><button id="mkB">Make a chart</button><button id="setB">Settings</button>
+      <p id="lamp" role="status"><i></i><span></span></p>
+    </nav>
+    <p id="msg" role="status"></p>
+  </section>
+</main>
+
+<section class="over" id="lib" hidden><div class="unit wide">
+  <div class="head" data-word="Glove box"></div>
+  <div class="cols">
+    <div>
+      <h3>Your songs</h3><p id="libM" role="status"></p>
+      <div id="mine"></div>
+      <div class="row"><button id="add2">Add songs</button><button id="bakB">Save all as one file</button><button id="rstB">Load a backup</button></div>
+    </div>
+    <div>
+      <div id="shop" hidden><h3>On your site, ready to download</h3><div id="cat"></div></div>
+      <div id="link"><h3>Download from a link</h3>
+        <form class="row" id="urlF"><input type="url" id="url" placeholder="Link to a .sng or .zip" aria-label="Link to a .sng or .zip" autocomplete="off"><button>Download</button></form>
+        <p>Dropped signal is fine. It picks up where it stopped, even after you close the game.</p></div>
+      <div id="jobs"></div>
+      <h3>Road check</h3><ul id="road"></ul>
+    </div>
+  </div>
+  <div class="row"><button class="go" id="libX">Done</button></div>
+</div></section>
+
+<section class="over" id="sett" hidden><div class="unit">
+  <div class="head" data-word="Settings"></div>
+  <div class="keys" id="tabs" role="tablist"></div>
+  <div id="panel"></div>
+  <div class="row"><button class="go" id="setX">Done</button></div>
+</div></section>
+
+<section class="over" id="cal" hidden><div class="unit">
+  <div class="head" data-word="Lag test"></div>
+  <p>Close your eyes and tap along with the clicks, using the screen, a key or your guitar. Use the same speakers or headphones you will play with.</p>
+  <p class="count" id="big">0 / 16</p><div class="row"><button id="calX">Cancel</button></div>
+</div></section>
+
+<section class="over" id="map" hidden><div class="unit">
+  <div class="head" data-word="Your guitar"></div>
+  <p>Let go of everything, then press:</p><p class="count" id="big2">Green fret</p>
+  <p id="mapM">If nothing happens, the browser can't see this guitar. Try its keyboard or PC mode.</p>
+  <div class="row"><button id="mapS">Skip this one</button><button id="mapX">Cancel</button></div>
+</div></section>
+
+<section class="over" id="studio" hidden><div class="unit">
+  <div class="head" data-word="Chart maker"></div>
+  <div class="two"><label for="mkN">Song<input type="text" id="mkN" maxlength="80"></label><label for="mkA">Artist<input type="text" id="mkA" maxlength="80"></label></div>
+  <div class="row"><button class="go" id="mkAuto">Draft it for me</button><button class="go alt" id="mkR">Record</button><button id="mkV">Preview</button></div>
+  <p id="mkM" role="status"></p>
+  <label class="f" for="mkP">Start at <output id="mkPO"></output></label><input type="range" id="mkP" min="0" step="0.5">
+  <div class="row"><button id="mkK">Back 5 s</button><button id="mkC">Clear from here</button></div>
+  <div class="row"><label for="mkT"><b>Tempo (BPM)</b></label><input type="number" id="mkT" min="40" max="300" step="0.01" inputmode="decimal"><button id="mkTap">Tap the beat</button></div>
+  <p class="lab">Recording speed</p><div class="keys" id="mkS" role="group" aria-label="Recording speed"></div>
+  <p class="lab">Snap notes to the beat</p><div class="keys" id="mkG" role="group" aria-label="Snap notes to"></div>
+  <div class="row"><button id="mkX">Done</button><button id="mkD" hidden>Save song file</button></div>
+</div></section>
+
+<section class="over" id="tap" hidden><div class="unit">
+  <div class="head" data-word="Tap the beat"></div><p>Tap anywhere, press a key or strum on every beat, like you're nodding along.</p>
+  <p class="count" id="big3">0 / 24</p><div class="row"><button id="tapX">Cancel</button></div>
+</div></section>
+
+<section class="over" id="paus" hidden><div class="unit">
+  <div class="head" data-word="Intermission"></div><p id="pausM"></p>
+  <div class="row"><button class="go" id="res">Resume</button><button id="again">Restart</button><button id="quit">Back to the dashboard</button></div>
+</div></section>
+
+<section class="over" id="end" hidden><div class="unit">
+  <div id="endT"></div><div id="stars" role="img"></div>
+  <p class="count" id="endS"></p><p id="endD"></p>
+  <div id="hist"><div id="bars" aria-hidden="true"></div><p><span>Early</span><span>On the beat</span><span>Late</span></p></div>
+  <p id="endL"></p><button id="fixB" hidden>Fix my timing</button>
+  <div class="row"><button class="go" id="again2">Play again</button><button id="quit2">Back to the dashboard</button></div>
+</div></section>
+
+<div id="upd" role="status" hidden><span>A new version is saved and ready.</span><button id="updB">Switch to it</button></div>
+<input type="file" id="file" multiple hidden aria-label="Song files"><input type="file" id="rstF" hidden aria-label="Backup file"><input type="file" id="mkF" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" hidden aria-label="Audio file to chart">
+<noscript>This game needs JavaScript.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

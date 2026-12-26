@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.sng
+*.mp3
+*.ogg
+*.opus
+*.zip
+
+# Songs stay on your own devices. This repository is public.
+site/songs/
+*.wav
+*.m4a
+*.flac
+*.chart
+*.mid
+*.midi

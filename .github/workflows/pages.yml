@@ -1,0 +1,40 @@
+# Puts the site folder online every time main is pushed.
+name: Publish the game
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:        # adds a "Run workflow" button on the Actions tab
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Devices fetch a new version only when VERSION in sw.js changes. Use git's fingerprint of the site folder,
+      # so it changes exactly when the game does.
+      - name: Stamp the version
+        run: |
+          stamp="shred-$(git rev-parse HEAD:site | cut -c1-10)"
+          sed -i "s/^const VERSION = .*/const VERSION = '$stamp';/" site/sw.js
+          grep -qx "const VERSION = '$stamp';" site/sw.js
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v5

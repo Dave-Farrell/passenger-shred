@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Passenger Shred",
+  "short_name": "Shred",
+  "description": "A five-fret guitar game for the passenger seat. Plays offline.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#2a120c",
+  "theme_color": "#2a120c",
+  "icons": [
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

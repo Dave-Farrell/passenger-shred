@@ -1,0 +1,73 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Shred self-test</title>
+<style>body{font:16px/1.5 system-ui;margin:20px}iframe{width:1080px;height:700px;border:1px solid #888}li.ok{color:#176b2c}li.bad{color:#b00020;font-weight:700}</style></head><body>
+<h1>Self-test</h1><p>Runs the real game in three frames at once, each with its own empty library. Takes under a minute. Serve the project folder, then open this page.</p><button id="go">Run</button><ol id="out"></ol><iframe id="f"></iframe>
+<script type="module">
+const LANE = new URLSearchParams(location.search).get('lane'), KEY = 'pshred-test-' + LANE, out = document.getElementById('out'), frame = document.getElementById('f'), sleep = ms => new Promise(r => setTimeout(r, ms));
+const eq = (a, b, what) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) throw Error(`${what}: got ${x}, wanted ${y}`); }, ok = (v, what) => { if (!v) throw Error(what); };
+const until = async (f, what, ms = 30000) => { const t = performance.now(); while (!await f()) { if (performance.now() - t > ms) throw Error('timed out: ' + what); await sleep(30); } };
+let w, s, errors = [], mod;
+async function open(shim = true) {
+  frame.src = `../site/?test=${LANE}&` + Math.random(); await new Promise(r => frame.onload = r); w = frame.contentWindow; await until(() => w.__shred, 'game starts'); s = w.__shred;
+  w.addEventListener('error', e => errors.push(e.message)); w.addEventListener('unhandledrejection', e => errors.push(String(e.reason)));
+  mod = n => w.eval(`import('${new URL('../site/js/' + n + '.js', location.href).href}')`); if (shim) { w.requestAnimationFrame = f => w.setTimeout(() => f(w.performance.now()), 8); (await mod('game')).frame(w.performance.now()); }   // a hidden page gets no frames
+}
+const wipe = () => new Promise(r => { localStorage.removeItem(KEY); const q = indexedDB.deleteDatabase(KEY); q.onsuccess = q.onerror = q.onblocked = r; });
+function wav(secs, f = 220) { const n = 22050 * secs, b = new DataView(new ArrayBuffer(44 + n * 2)), str = (o, t) => [...t].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); str(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); str(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 22050, true); b.setUint32(28, 44100, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); str(36, 'data'); b.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, Math.sin(i / 22050 * f * 6.283) * 4000, true); return b.buffer; }
+const CHART = '[Song]\n{\n  Resolution = 192\n}\n[SyncTrack]\n{\n  0 = B 120000\n  384 = B 60000\n}\n[ExpertSingle]\n{\n  192 = N 0 0\n  384 = N 1 192\n  384 = N 2 192\n  624 = N 3 0\n}\n', WANT = [[.5, 1, 0], [1, 6, 1], [2.25, 8, 0]];
+function sng(name, secs = 6) {
+  const te = new TextEncoder(), files = { 'notes.chart': te.encode(CHART), 'guitar.wav': new Uint8Array(wav(secs)), 'song.wav': new Uint8Array(wav(secs, 110)), 'drums.wav': new Uint8Array(wav(secs + 1, 90)) }, bytes = [], u8 = a => bytes.push(...a), n64 = v => { const d = new DataView(new ArrayBuffer(8)); d.setBigUint64(0, BigInt(v), true); u8(new Uint8Array(d.buffer)); }, n32 = v => u8([v & 255, v >> 8 & 255, v >> 16 & 255, v >> 24 & 255]);
+  const mask = Array.from({ length: 16 }, (_, i) => i * 37 + 11 & 255), meta = [[4], te.encode('name'), [name.length], te.encode(name)], ml = 8 + 4 + 4 + 4 + name.length; u8(te.encode('SNGPKG')); n32(1); u8(mask); n64(ml); n64(1); n32(4); u8(meta[1]); n32(name.length); u8(meta[3]);
+  const names = Object.keys(files); n64(8 + names.reduce((a, n) => a + 17 + n.length, 0)); n64(names.length); let at = 26 + 8 + ml + 8 + 8 + names.reduce((a, n) => a + 17 + n.length, 0) + 8; for (const n of names) { u8([n.length]); u8(te.encode(n)); n64(files[n].length); n64(at); at += files[n].length; } n64(names.reduce((a, n) => a + files[n].length, 0));
+  return new Blob([new Uint8Array(bytes), ...names.map(n => files[n].map((x, i) => x ^ mask[i & 15] ^ (i & 255)))]);
+}
+const file = (b, n) => new w.File([b], n);
+
+const TESTS = {
+  async 'An old library and old settings load after the upgrade'() {
+    await wipe(); localStorage.setItem(KEY, JSON.stringify({ spd: 1.4, off: 37, inp: -5, strum: true, diff: 3, best: { 'builtin:3': 777 }, bind: null }));
+    await new Promise((r, no) => { const q = indexedDB.open(KEY, 2); q.onupgradeneeded = () => { for (const n of ['songs', 'audio']) q.result.createObjectStore(n, { keyPath: 'id' }); }; q.onerror = no; q.onsuccess = () => { const d = q.result, x = d.transaction(['songs', 'audio'], 'readwrite'); x.objectStore('songs').put({ id: 's1', name: 'Old one', artist: 'Me', text: CHART, files: [{ name: 'song.wav' }] }); x.objectStore('audio').put({ id: 's1', files: [{ name: 'song.wav', data: wav(3) }] }); x.oncomplete = () => { d.close(); r(); }; }; });
+    await open(); await until(() => s.songs.length === 5, 'old song shows up'); eq(s.songs[4].name, 'Old one', 'name'); eq([s.S.spd, s.S.off, s.S.inp, s.S.best['builtin:3']], [1.4, 37, -5, 777], 'settings');
+    const l = await mod('library'); ok((await l.ready(s.songs[4])).band.duration > 2.9, 'old audio decodes');
+  },
+  async 'Every built-in note sits on a real lane and in order'() { for (const x of s.songs.filter(x => x.ost)) for (const d of [0, 1, 2, 3]) { const n = x.chart.diffs[d]; ok(n.length > 40, x.name + ' has notes'); ok(n.every((a, i) => a.m > 0 && a.m < 32 && (!i || a.t > n[i - 1].t)), x.name + ' notes are sound'); } },
+  async 'The soundtrack records quickly, without silence or clipping'() { const m = await mod('soundtrack'); for (const x of m.SOUNDTRACK) { const t = performance.now(), r = await m.record(x); x.took = performance.now() - t; for (const k of ['gtr', 'band']) { let p = 0, e = 0; for (const v of r[k]) { p = Math.max(p, Math.abs(v)); e += v * v; } ok(p > 8000 && p < 32767 && Math.sqrt(e / r[k].length) > 900, `${x.name} ${k} level (peak ${p}, average ${Math.round(Math.sqrt(e / r[k].length))})`); } } return m.SOUNDTRACK.map(x => `${x.name} ${Math.round(x.took)} ms`).join(', '); },
+  async 'A .sng loads, with its stems mixed down to two tracks'() { const r = await s.addFiles([file(sng('Test Song'), 't.sng')]); eq(r.bad, [], 'problems'); const x = s.songs[s.songs.length - 1]; eq(x.name, 'Test Song', 'name'); eq(x.chart.diffs[3].map(n => [n.t, n.m, n.len]), WANT, 'notes'); ok(Math.abs(x.buf.band.duration - 7) < .1 && Math.abs(x.buf.gtr.duration - 6) < .1, 'two tracks of the right length'); },
+  async 'A compressed .zip loads'() {
+    const f = await mod('formats'), te = new TextEncoder(), raw = te.encode(CHART), def = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer()), au = new Uint8Array(wav(4)), parts = [], cd = []; let at = 0;
+    for (const [n, data, how, size] of [['My Band - Zipped/notes.chart', def, 8, raw.length], ['My Band - Zipped/song.wav', au, 0, au.length]]) { const h = new DataView(new ArrayBuffer(30)), d = new DataView(new ArrayBuffer(46)), nm = te.encode(n); h.setUint32(0, 0x04034b50, true); h.setUint16(8, how, true); h.setUint32(18, data.length, true); h.setUint32(22, size, true); h.setUint16(26, nm.length, true); d.setUint32(0, 0x02014b50, true); d.setUint16(10, how, true); d.setUint32(20, data.length, true); d.setUint32(24, size, true); d.setUint16(28, nm.length, true); d.setUint32(42, at, true); parts.push(h, nm, data); cd.push(d, nm); at += 30 + nm.length + data.length; }
+    const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(10, 2, true); e.setUint32(16, at, true); const r = await s.addFiles([file(new Blob([...parts, ...cd, e]), 'x.zip')]); eq(r, { ok: ['My Band - Zipped'], bad: [], kept: true }, 'result');
+  },
+  async 'Saving everything and loading it on a clean device brings it all back'() { const l = await mod('library'), before = l.mine().map(x => x.name).sort(), zip = await l.pack(l.mine()), bytes = await zip.arrayBuffer(); frame.src = 'about:blank'; await sleep(200); await wipe(); await open(); await sleep(300); eq(s.songs.length, 4, 'clean library'); const r = await s.addFiles([file(bytes, 'backup.zip')]); eq(r.ok.sort(), before, 'songs'); eq(s.S.best['builtin:3'], 777, 'best score'); await open(); await until(() => s.songs.length === 4 + before.length, 'still there after reopening'); },
+  async 'A download survives dropped signal, stalls and closing the game'() {
+    const data = new Uint8Array(await sng('Road Song', 30).arrayBuffer()), real = w.fetch, log = []; let n = 0;
+    const fake = win => async (u, o) => { if (!/road\.sng/.test(u)) return real.call(win, u, o); n++; const [, a, b] = /bytes=(\d+)-(\d+)/.exec(o.headers.Range); log.push(+a); if (n % 3 === 0) throw new win.TypeError('network lost'); const end = Math.min(+b, data.length - 1), body = data.slice(+a, end + 1); if (n % 3 === 1 && n > 1) return new win.Response(new win.ReadableStream({ start(c) { c.enqueue(new win.Uint8Array(body.slice(0, 1000))); c.error(new win.TypeError('cut off mid-piece')); } }), { status: 206 }); return new win.Response(new win.Uint8Array(body), { status: 206, headers: { 'content-range': `bytes ${a}-${end}/${data.length}`, etag: 'v1' } }); };
+    w.fetch = fake(w); await s.download('songs/road.sng'); await until(() => log.length >= 4 && s.jobs[0] && s.jobs[0].got > 6e5, 'the first pieces');
+    const got = s.jobs[0].got; await open(); w.fetch = fake(w); await until(() => s.songs.some(x => x.name === 'Road Song'), 'download finishes', 90000); await until(() => !s.jobs.length, 'tidies up'); const x = s.songs.find(x => x.name === 'Road Song'); eq(x.chart.diffs[3].map(n => [n.t, n.m, n.len]), WANT, 'notes'); ok(n > data.length / 524288 + 2, 'the signal really dropped'); ok(log.filter(a => a === 0).length === 1, 'never went back to the start'); const l = await mod('library'); eq((await l.db('readonly', o => o.getAllKeys(), 'parts')).length, 0, 'no pieces left behind'); return `${mbs(data.length)} in ${n} tries, kept ${mbs(got)} across a restart`;
+  },
+  async 'Automatic charting finds the tempo and places notes'() { const m = await mod('studio'), l = await mod('library'), x = s.songs.find(x => x.id === 'ost-biscayne'), b = await l.ready(x), on = m.onsets(b), d = m.draft(on, { bpm: 122 }), real = x.chart.diffs[3], near = d.filter(n => real.some(r => Math.abs(r.t - n.t) < .06)).length; ok(d.length > 100 && d.length < 900, d.length + ' notes'); ok(new Set(d.map(n => n.m)).size >= 5, 'uses the lanes'); return `${d.length} notes`; },
+  async 'A perfect player hits every note by touch, even when the device hitches'() {   // the last half minute of a song, through to the results screen. Presses carry the time they were made, as in a real browser, and every 12th note the page freezes for 200 ms
+    
+    s.S.rate = 1; s.S.diff = 3; const l = await mod('library'), a = await mod('audio'), x = s.songs.find(x => x.id === 'ost-strut'), g = await mod('game'); l.choose(x); await a.unlock(); x.buf = await l.ready(x); (await mod('scene')).setScene('play', 'malibu'); g.begin(x, x.chart.diffs[3], 40, 1, 'play');
+    const G = s.G, cv = w.document.getElementById('cv'), lane = Math.min(w.innerWidth * .47, w.innerHeight * .46); const from = G.cur, all = G.notes.length - from; let i = from, id = 100, tick = 0, held = 0, froze = -1;
+    const bot = w.setInterval(() => { const pt = w.performance.now(); if (s.state !== 'play') { tick = 0; return; } if (tick) held = Math.max(held, pt - tick); tick = pt; const now = a.judge(pt); if (i % 12 === 6 && froze !== i && i < G.notes.length && G.notes[i].t - now < .03) { froze = i; while (w.performance.now() - pt < 200); return; } while (i < G.notes.length && G.notes[i].t <= now) { const n = G.notes[i++], stamp = pt - (now - n.t) * 1000; for (let f = 0; f < 5; f++) if (n.m >> f & 1) { const p = id++; const ev = new w.PointerEvent('pointerdown', { pointerId: p, clientX: w.innerWidth / 2 + (f - 2) * .4 * lane, clientY: w.innerHeight * .84 }); Object.defineProperty(ev, 'timeStamp', { value: stamp }); cv.dispatchEvent(ev); w.setTimeout(() => w.dispatchEvent(new w.PointerEvent('pointerup', { pointerId: p })), Math.max(30, n.len * 1000 + 20)); } } }, 2);
+    await until(() => s.state === 'end', 'song ends', 120000); w.clearInterval(bot); const e = G.err.slice().sort((x, y) => x - y); eq([G.hit, G.best], [all, all], `hits and longest run, with hitches up to ${Math.round(held)} ms`); return `${G.hit} notes, ${G.score.toLocaleString()} points, none lost to hitches of up to ${Math.round(held)} ms, worst timing error ${Math.max(...e.map(Math.abs)).toFixed(1)} ms`;
+  },
+};
+const mbs = n => Math.round(n / 1000) + ' KB';
+/* Three lanes that share nothing: the library chain runs in order, the other two stand alone. */
+const names = Object.keys(TESTS), LANES = { download: names.filter(n => /download/.test(n)), player: names.filter(n => /perfect player|charting/.test(n)) }; LANES.library = names.filter(n => !LANES.download.includes(n) && !LANES.player.includes(n));
+const line = (t, c) => { const li = out.appendChild(document.createElement('li')); li.textContent = t; li.className = c; };
+if (LANE) (async () => {
+  let bad = 0; const say = (t, c) => { if (c === 'bad') bad++; line(t, c); parent.postMessage({ lane: LANE, t, c }, '*'); };
+  await wipe(); await open();
+  for (const name of LANES[LANE]) try { const r = await TESTS[name](); say(name + (r ? `: ${r}` : ''), 'ok'); } catch (e) { say(name + ' FAILED: ' + e.message, 'bad'); }
+  if (errors.length) say('Errors: ' + errors.join('; '), 'bad'); frame.src = 'about:blank'; await sleep(200); await wipe(); parent.postMessage({ lane: LANE, done: true, bad }, '*');
+})();
+else document.getElementById('go').onclick = async () => {
+  for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) if (k.startsWith('shred-')) await caches.delete(k);   // test the files on disk, not a saved copy
+ 
+  out.replaceChildren(); frame.remove(); document.querySelectorAll('iframe').forEach(x => x.remove()); let left = 3, bad = 0; const t = performance.now(); document.title = 'Running';
+  onmessage = e => { const d = e.data; if (!d || !d.lane) return; if (d.t) line(d.t, d.c); if (d.done) { bad += d.bad; if (!--left) document.title = (bad ? bad + ' failed' : 'All passed') + ` in ${Math.round((performance.now() - t) / 1000)} s`; } };
+  for (const l of Object.keys(LANES)) document.body.append(Object.assign(document.createElement('iframe'), { src: '?lane=' + l }));
+};
+</script></body></html>
