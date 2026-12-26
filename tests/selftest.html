@@ -79,7 +79,7 @@ const TESTS = {
     // the colour of one spot just beside the road, after three seconds of a run
     const cv = w.document.getElementById('cv'), k = cv.width / w.innerWidth, X = w.innerWidth / 2 + Math.min(w.innerWidth * .47, w.innerHeight * .46) * 1.108, G = s.G; let ms = w.performance.now();
     const spot = (run, on = true) => { s.S.combo = on; for (let i = 0; i < 60; i++) { G.streak = run; sc.draw(1, ms += 50, 1); } return [...cv.getContext('2d').getImageData(Math.round(X * k), Math.round(w.innerHeight * .84 * k), 1, 1).data].slice(0, 3); };
-    const plain = spot(0); eq(spot(35), [251, 202, 85], 'the stripe beside the road'); eq(spot(0), plain, 'gone after a miss'); eq(spot(35, false), plain, 'nothing when switched off'); s.S.combo = true; w.document.getElementById('pauseB').click(); w.document.getElementById('quit').click();
+    const plain = spot(0); eq(spot(35), [251, 202, 85], 'the stripe beside the road'); eq(spot(0), plain, 'gone after a miss'); eq(spot(35, false), plain, 'nothing when switched off'); s.S.combo = true; s.S.still = true; eq(spot(35), [251, 202, 85], 'the stripe with the scenery held still'); s.S.still = false; w.document.getElementById('pauseB').click(); w.document.getElementById('quit').click();
   },
   async 'Keyboard: drums with F1 to F4 or A S D F, and Space, Enter or F5 for the kick'() { return keyboard(true, 'drums'); },
   async 'A perfect player hits every note by touch, even when the device hitches'() {   // the last half minute of a song, through to the results screen. Presses carry the time they were made, as in a real browser, and every 12th note the page freezes for 200 ms and then again for 100 ms

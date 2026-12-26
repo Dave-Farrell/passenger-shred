@@ -38,6 +38,7 @@ export function reset() { born.fill(-1e9); seen.set(app.fx); long = bright = was
 
 /* ---------- stars: where they are follows from when they were thrown, so nothing is updated between frames ---------- */
 function toss(x, y, n, c, ms, push = 1, side = 0) {
+  if (still()) return;                                      // "only the notes move", for people who get carsick
   for (let k = 0; k < n; k++) {
     const i = next = (next + 1) % N; px[i] = x; py[i] = y; col[i] = c; born[i] = ms; size[i] = .55 + Math.random() * .5;
     vx[i] = v.hw * ((Math.random() - .5) * 1.5 + side) * push; vy[i] = -v.hw * (.55 + Math.random() * .6) * push;
