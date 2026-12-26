@@ -159,6 +159,8 @@ if ('serviceWorker' in navigator && !inClaude && KEY === 'pshred') {
       const see = () => { if (reg.waiting && navigator.serviceWorker.controller) { waiting = reg.waiting; offerUpdate(); } };
       const watch = w => { if (!w || known.has(w)) return; known.add(w); w.addEventListener('statechange', () => { see(); check(); if (w.state === 'redundant') failed(); }); };
       see(); watch(reg.installing); if (!known.has(reg)) { known.add(reg); reg.addEventListener('updatefound', () => watch(reg.installing)); }
+      // Registering again doesn't make the browser look for a new version, and left alone it may not look until a later visit. One small request; no signal is fine.
+      if (reg.active && !reg.installing && !reg.waiting) reg.update().catch(() => {});
     }, () => failed(true));
   };
   check(); setup(); addEventListener('online', () => { if (offline !== 'ok') { tries = 0; again(500); } });

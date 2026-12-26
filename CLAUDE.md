@@ -40,7 +40,7 @@ Service workers and Home Screen offline use need HTTPS (localhost is exempt).
 - **Soundtrack:** recorded by the worker on first use and kept in the `audio` store as `ost1:<id>`. Change the `ost1` prefix if the sound changes. `builtin` keeps the original's notes so old scores still count.
 - **Storage:** IndexedDB `pshred` v3. `songs` holds info and charts, `audio` holds audio by song id, `parts` holds pieces of unfinished downloads. Settings and best scores are in localStorage `pshred`. Changes must keep old libraries loading.
 - **Downloads:** 512 KB range requests, each saved as it lands, retried with growing delays, resumed on start. They hold still while a song is playing. Other sites must allow cross-origin requests.
-- **Offline:** the service worker installs all files or none, answers from the saved copy only, and never refreshes in the background. If a save fails, `setup()` in `main.js` tries again with growing gaps and when the signal returns, never during a song, and keeps the files that arrived. A new version waits for the player to accept it on the dashboard.
+- **Offline:** the service worker installs all files or none, answers from the saved copy only, and never refreshes in the background. If a save fails, `setup()` in `main.js` tries again with growing gaps and when the signal returns, never during a song, and keeps the files that arrived. `setup()` also calls `reg.update()` once each time the game opens, because browsers may not look for a new version by themselves. A new version waits for the player to accept it on the dashboard.
 - **Backup:** a plain uncompressed zip with `passenger-shred.json` as the index.
 
 ## Songs
