@@ -17,7 +17,7 @@ export const KEY = (/[?&]test=(\w+)/.exec(location.search) || []).slice(1).map(x
 
 /* ---------- settings: same localStorage key as the first version, so old settings and scores load ---------- */
 export const DEFAULTS = {
-  spd: 1, off: 0, inp: 0, strum: true, kstrum: false, diff: 1, best: {}, bind: null,
+  spd: 1, off: 0, inp: 0, strum: true, keystrum: true, diff: 1, best: {}, bind: null,
   out: 0, offs: [null, null, null],                         // lag correction remembered per output (speaker, wired, Bluetooth)
   win: 1, rate: 1, lefty: false,
   band: 1, gtr: 1, fxv: .5,

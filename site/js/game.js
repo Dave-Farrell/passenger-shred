@@ -26,7 +26,7 @@ export function pause() {
   app.state = 'pause'; au.ctx.suspend(); hooks.pauseMenu();
 }
 export function resume() {
-  app.state = 'count'; app.countEnd = performance.now() + 1500; show('');
+  app.state = 'count'; app.countEnd = performance.now() + 1500; show(''); if (document.activeElement) document.activeElement.blur();   // so Enter and Space strum instead of pressing a button
   setTimeout(async () => { if (app.state !== 'count') return; await au.ctx.resume(); resync(); letGo(); app.state = 'play'; show(''); }, 1500);
 }
 au.onInterrupt = pause;
@@ -83,12 +83,14 @@ function update(t, dt) {
 
 /* ---------- bindings ---------- */
 export const DEFB = {
-  g0: [{ k: 'KeyA' }, { k: 'Digit1' }, { b: 0 }], g1: [{ k: 'KeyS' }, { k: 'Digit2' }, { b: 1 }], g2: [{ k: 'KeyD' }, { k: 'Digit3' }, { b: 3 }], g3: [{ k: 'KeyF' }, { k: 'Digit4' }, { b: 2 }], g4: [{ k: 'KeyG' }, { k: 'Digit5' }, { b: 4 }],
-  up: [{ k: 'ArrowUp' }, { b: 12 }], down: [{ k: 'ArrowDown' }, { k: 'Enter' }, { b: 13 }], star: [{ k: 'Space' }, { b: 8 }], pause: [{ k: 'Escape' }, { b: 9 }],
+  g0: [{ k: 'F1' }, { k: 'Digit1' }, { b: 0 }], g1: [{ k: 'F2' }, { k: 'Digit2' }, { b: 1 }], g2: [{ k: 'F3' }, { k: 'Digit3' }, { b: 3 }], g3: [{ k: 'F4' }, { k: 'Digit4' }, { b: 2 }], g4: [{ k: 'F5' }, { k: 'Digit5' }, { b: 4 }],
+  up: [{ k: 'Enter' }, { k: 'NumpadEnter' }, { k: 'ArrowUp' }, { b: 12 }], down: [{ k: 'Space' }, { k: 'ArrowDown' }, { b: 13 }], star: [{ k: 'ShiftRight' }, { k: 'ShiftLeft' }, { b: 8 }], pause: [{ k: 'Escape' }, { b: 9 }],
 };
 let bind = S.bind || DEFB;
-/* The letter for each fret, painted on the road for keyboard players. */
-const nameKeys = () => { app.keys = [0, 1, 2, 3, 4].map(f => ((bind['g' + f].find(x => x.k) || {}).k || '').replace(/^(Key|Digit)/, '')).map(k => k.length === 1 ? k : ''); }; nameKeys();
+// A guitar mapped before the keys changed keeps its buttons and gains the new keys. Strumming is looked up before star power, so an old Space there does no harm.
+if (S.bind) for (const a in DEFB) for (const x of DEFB[a]) if (x.k && !(bind[a] || (bind[a] = [])).some(y => y.k === x.k)) bind[a].push(x);
+/* The key for each fret, painted on the road for keyboard players. */
+const nameKeys = () => { app.keys = [0, 1, 2, 3, 4].map(f => { const l = bind['g' + f].filter(x => x.k); return ((l.find(x => /^F\d$/.test(x.k)) || l[0] || {}).k || '').replace(/^(Key|Digit)/, ''); }).map(k => k.length < 3 ? k : ''); }; nameKeys();
 export function setBind(b) { S.bind = b; bind = b || DEFB; padWas = {}; nameKeys(); save(); }
 
 /* ---------- input ----------
@@ -101,16 +103,18 @@ function act(a, on, ms, key) {
   if (hooks.tapGot) { if (on) hooks.tapGot(ms); return; }
   if (app.state !== 'play') { if (on && a === 'pause' && app.state === 'pause') resume(); return; }
   sync(); if (app.G.mode !== 'play') { if (on && a === 'pause') pause(); else if (app.G.mode === 'rec') hooks.recKey(a, on, songAt(ms)); return; }
-  actPlay(a, on, judge(ms), key ? S.kstrum : S.strum);
+  actPlay(a, on, judge(ms), key ? S.keystrum : S.strum);
 }
-/* need: must this player strum? Guitars do unless told otherwise. On a keyboard the fret keys play the notes themselves,
-   and a strum key is welcome but never punished, so both ways of playing work without finding a setting first. */
+/* need: must this player strum? Guitars and keyboards do unless told otherwise, each with its own setting. With it off the frets
+   play the notes themselves, and a strum is welcome but never punished. */
 function actPlay(a, on, t, need) {
   if (a[0] === 'g') { const b = 1 << a[1], o = app.held; app.held = on ? o | b : o & ~b; if (app.held !== o) fretsChanged(t, on ? b : 0, need); }
   else if (on) { if (a === 'star') star(); else if (a === 'pause') pause(); else if (need) strum(t); else if (t - app.G.lastHopo > .08) { const i = find(t, n => fits(n, app.held)); if (i >= 0) hit(i, t); } }
 }
 const downKeys = new Set(), who = f => { for (const a in bind) if (bind[a].some(f)) return a; }, typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox';
 addEventListener('keydown', e => {
+  // F1 to F5 are frets, and browsers use them for help, search and refresh. Only the main menu leaves them alone.
+  if (/^F[1-5]$/.test(e.code) && !e.altKey && !e.ctrlKey && !e.metaKey && (app.state !== 'menu' || lit.on || hooks.mapGot)) e.preventDefault();
   if (hooks.mapGot) { e.preventDefault(); if (!e.repeat) hooks.mapGot({ k: e.code || e.key }); return; }
   const c = e.code || e.key, a = who(x => x.k === c); if (!a || typing(e) || (app.state !== 'play' && !hooks.calTap && !hooks.tapGot && a !== 'pause' && !lit.on)) return;
   if (app.state === 'play' || hooks.calTap || hooks.tapGot) e.preventDefault(); if (downKeys.has(c)) return; downKeys.add(c); act(a, true, when(e.timeStamp), true);

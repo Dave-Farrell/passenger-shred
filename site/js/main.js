@@ -179,7 +179,7 @@ const TABS = {
     seg('win', 'Timing', [[0, 'Relaxed'], [1, 'Standard'], [2, 'Tight']], 'How far off the beat still counts: 120, 90 or 60 ms either way.'),
     seg('rate', 'Practice speed', [[.5, '50%'], [.65, '65%'], [.8, '80%'], [1, 'Full']], 'Slows the song and lowers its pitch. Scores are kept at full speed only.'),
     flip('strum', 'Strum on a guitar', 'Turn it off and the frets play the notes by themselves.'),
-    flip('kstrum', 'Strum on a keyboard', 'Off, the fret keys play the notes. Turn it on for a guitar that acts as a keyboard.'),
+    flip('keystrum', 'Strum on a keyboard', 'Hold F1 to F5 and press Enter or Space. Turn it off and F1 to F5 play the notes by themselves.'),
     flip('lefty', 'Lefty flip', 'Mirrors the lanes for a left-handed guitar.')],
   Sound: [
     seg('out', 'Playing through', [[0, 'Speaker'], [1, 'Wired'], [2, 'Bluetooth']], 'Each keeps its own lag correction, so you can switch between the car and headphones without testing again.', (v, was) => { S.offs[was] = S.off; S.off = S.offs[v] == null ? S.off : S.offs[v]; }),
@@ -198,7 +198,7 @@ const TABS = {
     { draw() { const f = el('div', { id: 'frets' }, ...LANES.map(c => { const i = el('i'); i.style.setProperty('--c', c); return i; })); lit.mask = 0; lit.on = m => [...f.children].forEach((x, i) => x.classList.toggle('on', !!(m >> i & 1))); let p; try { p = [...navigator.getGamepads()].find(x => x); } catch {}
       return [el('p', { className: 'lab', textContent: p ? 'Guitar connected. Press its frets to test them.' : 'Connect a guitar and press any button on it, or test the frets with the keyboard.' }), f]; } },
     line(['Map guitar buttons', 'mapB', () => { document.activeElement.blur(); lit.on = null; mapping = { i: 0, got: {} }; hooks.mapGot = mapGot; restPad(); $('mapM').textContent = MAPHELP; show('map'); mapStep(); }], ['Reset buttons', 'mapR', () => { setBind(null); drawSet(); }]),
-    { draw: () => [el('p', { textContent: (S.kstrum ? 'Keyboard: hold A S D F G for the frets and strum with the up or down arrow.' : 'Keyboard: A S D F G play the notes. No strumming needed.') + ' Space is star power and Esc pauses. On a touch screen, tap the lanes.' })] },
+    { draw: () => [el('p', { textContent: (S.keystrum ? 'Keyboard: hold F1 to F5 for the frets and strum with Enter or Space.' : 'Keyboard: F1 to F5 play the notes. No strumming needed.') + ' Shift is star power and Esc pauses. If your F keys change the volume or brightness, use 1 to 5, or turn on Fn Lock. On a touch screen, tap the lanes.' })] },
     line(['Put every setting back to normal', 'dflt', function () { if (this.textContent !== 'Sure? Scores and songs stay') { this.textContent = 'Sure? Scores and songs stay'; return; } for (const k in DEFAULTS) if (!['best', 'stars', 'last', 'diff', 'bind'].includes(k)) S[k] = Array.isArray(DEFAULTS[k]) ? [...DEFAULTS[k]] : DEFAULTS[k]; save(); volumes(); size(); drawSet(); }])],
 };
 let tab = 'Play';
