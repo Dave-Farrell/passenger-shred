@@ -1,5 +1,5 @@
 // Song file formats: .chart, .mid, .sng and .zip. Pure functions, no DOM and no storage.
-// A chart comes back as { name, artist, parts: { guitar, bass, drums }, diffs, beats }. Only parts the song really has are there. diffs is the guitar's.
+// A chart comes back as { name, artist, genre, parts: { guitar, bass, drums }, diffs, beats }. Only parts the song really has are there. diffs is the guitar's.
 import { DIFF, pop } from './core.js';
 
 /* ---------- ticks to seconds ---------- */
@@ -49,7 +49,7 @@ export function parseChart(txt, delay = 0) {
     for (const e of l) if (!e.s && e.a < 6) { if (!by.has(e.k)) by.set(e.k, { k: e.k, a: new Set() }); by.get(e.k).a.add(e.a); max = Math.max(max, e.k); }
     if (by.size) parts.drums[d] = drums([...by.values()].sort((a, b) => a.k - b.k), five, sp, time);
   });
-  return chartOf(parts, { name: meta.Name || '', artist: meta.Artist || '', beats: beatList(max, res, time) });
+  return chartOf(parts, { name: meta.Name || '', artist: meta.Artist || '', genre: meta.Genre || '', beats: beatList(max, res, time) });
 }
 
 export function parseMid(ab, delay = 0, near = 0) {
@@ -99,7 +99,7 @@ export function parseMid(ab, delay = 0, near = 0) {
       if (rows.length) parts.drums[d] = drums(rows, five, sp, time);
     }
   }
-  return chartOf(parts, { name: '', artist: '', beats: beatList(max, res, time) });
+  return chartOf(parts, { name: '', artist: '', genre: '', beats: beatList(max, res, time) });
 }
 export const readChart = s => s.mid ? parseMid(s.mid, s.delay || 0, s.near || 0) : parseChart(s.text, s.delay || 0);
 

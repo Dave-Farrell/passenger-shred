@@ -1,8 +1,9 @@
 // Menus, settings and start-up. Imported last: it plugs the menus into the game and chart maker.
-import { $, el, S, KEY, app, save, show, screen, DEFAULTS, DIFF, PARTS, LANES, WINDOWS, mb, mm } from './core.js';
+import { $, el, S, KEY, app, save, show, screen, DEFAULTS, DIFF, PARTS, LANES, WINDOWS, clamp, mb, mm } from './core.js';
 import { au, unlock, volumes, sync, heardAt, clicks, stopSong } from './audio.js';
-import { lib, mine, choose, partOf, diffsOf, scoreKey, loadLibrary, addFiles, remove, ready, master, mastered, pack, handOver, fileName, space, askToKeep, lengthOf } from './library.js';
+import { lib, mine, store, choose, partOf, diffsOf, scoreKey, loadLibrary, addFiles, remove, ready, master, mastered, pack, handOver, fileName, space, askToKeep, lengthOf } from './library.js';
 import { SOUNDTRACK } from './soundtrack.js';
+import { arrange, SORTS, NONE, tidy } from './shelf.js';
 import { jobs, watch, download, cancel, resumeAll, catalog } from './downloads.js';
 import { setScene, size, PLACE_NAMES, quality } from './scene.js';
 import { begin, resume, star, pause, hooks, setBind, DEFB, restPad, lit, frame, refresh, stayAwake } from './game.js';
@@ -30,32 +31,58 @@ const SHELLS = ['#c9582b', '#2f6f6b', '#31231d', '#d9a233', '#8f2f24', '#4d6b3c'
 const shell = s => s.ost ? { 'ost-strut': '#c9582b', 'ost-biscayne': '#2f8c86', 'ost-mulholland': '#26344f', builtin: '#8f2f24' }[s.id] : SHELLS[hash(s.id) % SHELLS.length];
 
 /* ---------- dashboard ---------- */
+const LONG = 11;                                            // from this many songs on, the list gets a search box and letter headings
+const rows = new Map();                                     // song: its line on the page, in the order shown
+let drawn = '';
+/* The whole list is only rebuilt when something in it changes. Picking a song just moves the highlight, so a big library stays quick. */
+function drawList() {
+  const q = $('find').value.trim(), key = [S.sort, q, S.part, S.diff, lib.songs.length].join('|'); if (key === drawn) return; drawn = key; rows.clear();
+  const long = lib.songs.length >= LONG, out = []; $('find').hidden = !long;
+  $('sorts').replaceChildren(...Object.entries(SORTS).map(([k, n]) => pressed(el('button', { textContent: n, onclick() { S.sort = k; save(); drawMenu(); $('list').scrollTop = 0; } }), k === S.sort)));
+  for (const { head, songs } of arrange(lib.songs, S.sort, q)) {
+    if (long || S.sort !== 'title') out.push(el('h4', {}, el('span', { textContent: head }), el('small', { textContent: songs.length > 1 ? songs.length + ' songs' : '' })));
+    for (const x of songs) {
+      const n = S.stars[scoreKey(x)] || 0, by = el('span', { textContent: x.artist || NONE.artist }), kind = el('span', { textContent: tidy(x.genre) || '' });
+      const b = el('button', { className: 'song', tabIndex: -1, onclick() { pickSong(x); } }, el('b', { textContent: x.name }), ...(S.sort === 'artist' ? [kind] : S.sort === 'genre' ? [by] : [by, kind]), el('small', { textContent: mm(lengthOf(x)) }), el('i', { textContent: '★'.repeat(n) }));
+      if (n) b.lastChild.setAttribute('aria-label', n + (n > 1 ? ' stars' : ' star')); b.style.setProperty('--c', shell(x)); rows.set(x, b); out.push(b);
+    }
+  }
+  $('list').className = S.sort; $('list').replaceChildren(...out.length ? out : [el('p', { textContent: `No song matches “${q}”.` })]);
+}
+/** Bring the picked song into view if it is out of sight. */
+function reveal() {
+  const a = $('list'), b = rows.get(lib.pick); if (!b) return; const head = a.querySelector('h4') ? 28 : 0, y = b.offsetTop - head;
+  if (y < a.scrollTop) a.scrollTop = y; else if (b.offsetTop + b.offsetHeight > a.scrollTop + a.clientHeight) a.scrollTop = b.offsetTop + b.offsetHeight - a.clientHeight;
+}
+let lined = null, seen = null;                              // the lit line, and the song last scrolled to
 function drawMenu() {
-  const s = lib.pick, q = $('find').value.trim().toLowerCase(), list = q ? lib.songs.filter(x => (x.name + ' ' + x.artist).toLowerCase().includes(q)) : lib.songs;
-  $('find').hidden = lib.songs.length < 11;
-  $('list').replaceChildren(...list.map(x => {
-    const n = S.stars[scoreKey(x)], b = el('button', { className: 'tape', title: x.name, onclick() { pickSong(x); } }, el('span', {}, el('b', { textContent: x.name }), el('small', { textContent: n ? n + (n > 1 ? ' stars' : ' star') : x.ost ? 'Original' : x.artist || 'Unknown artist' })));
-    b.style.setProperty('--c', shell(x)); return pressed(b, x === s);
-  }));
-  const on = $('list').querySelector('[aria-pressed=true]'); if (on) { const a = $('list'), o = on.offsetLeft - a.offsetLeft; if (o < a.scrollLeft || o + on.offsetWidth > a.scrollLeft + a.clientWidth) a.scrollLeft = o - 20; }
+  const s = lib.pick; drawList(); if (lined && lined.isConnected) { pressed(lined, false); lined.tabIndex = -1; }
+  lined = rows.get(s); if (lined) { pressed(lined, true); lined.tabIndex = 0; } else if (rows.size) [...rows.values()][0].tabIndex = 0;
+  if (seen !== s) { seen = s; reveal(); }                    // only for a new pick, so changing the difficulty doesn't lose your place
   const part = partOf(s), diffs = diffsOf(s);
   $('parts').replaceChildren(...Object.entries(PARTS).map(([p, n]) => pressed(el('button', { textContent: n, disabled: !s.chart.parts[p], onclick() { S.part = p; pickSong(s); } }), p === part)));
   $('diffs').replaceChildren(...DIFF.map((n, d) => pressed(el('button', { textContent: n, disabled: !diffs[d], onclick() { S.diff = d; save(); drawMenu(); } }), d === S.diff)));
   const best = S.best[scoreKey(s)], notes = (diffs[S.diff] || []).length;
-  $('nowT').textContent = s.name; $('nowA').textContent = `${s.artist || 'Unknown artist'}, ${mm(lengthOf(s))}`;
+  $('nowT').textContent = s.name; $('nowA').textContent = [s.artist || NONE.artist, tidy(s.genre), mm(lengthOf(s))].filter(Boolean).join(', ');
   $('nowS').textContent = `${notes} notes` + (S.rate < 1 ? `, practice at ${Math.round(S.rate * 100)}%` : best ? `, best ${best.toLocaleString()}` : '');
-  $('needle').style.left = `calc(14px + (100% - 28px) * ${(lib.songs.indexOf(s) + .5) / lib.songs.length})`;
+  $('needle').style.left = `calc(14px + (100% - 28px) * ${([...rows.keys()].indexOf(s) + .5) / Math.max(1, rows.size)})`;
 }
 let warm = 0;
 function pickSong(s) { choose(s); setScene('menu', placeOf(s)); drawMenu(); clearTimeout(warm); warm = setTimeout(() => { if (app.state === 'menu') ready(s).catch(() => {}); }, 250); }
-function toMenu() { stopSong(); app.state = 'menu'; app.G = null; show('menu'); pickSong(lib.pick); stayAwake(false); offerUpdate(); }
+function toMenu() { drawn = ''; seen = null; stopSong(); app.state = 'menu'; app.G = null; show('menu'); pickSong(lib.pick); stayAwake(false); offerUpdate(); }
 async function start() {
   const b = $('play'); b.disabled = true; b.textContent = 'Loading…';
   try { await unlock(); const s = lib.pick, part = partOf(s), notes = diffsOf(s)[S.diff]; s.buf = await ready(s); setScene('play', placeOf(s), part === 'drums'); begin(s, notes, 0, S.rate, 'play', part); msg(''); }
   catch (e) { console.warn(e); toMenu(); msg('That song would not load. MP3 is the safest audio format.'); }
   b.disabled = false; b.textContent = 'Play';
 }
-lib.onChange = () => { drawMenu(); if (screen === 'lib') drawLib(); };
+lib.onChange = () => { drawn = ''; drawMenu(); if (screen === 'lib') drawLib(); };
+/* On a keyboard the arrows walk through the list and Enter plays the song that is lit. */
+addEventListener('keydown', e => {
+  if (screen !== 'menu' || app.state !== 'menu' || e.target !== document.body && !$('list').contains(e.target)) return; const d = { ArrowDown: 1, ArrowUp: -1 }[e.key], l = [...rows.keys()];
+  if (d && l.length) { e.preventDefault(); const x = l[clamp(l.indexOf(lib.pick) + d, 0, l.length - 1)]; pickSong(x); rows.get(x).focus({ preventScroll: true }); }
+  else if (e.key === 'Enter' && !e.repeat && e.target === rows.get(lib.pick)) { e.preventDefault(); start(); }
+});
 $('find').oninput = drawMenu; $('play').onclick = start; $('again').onclick = $('again2').onclick = start; $('quit').onclick = $('quit2').onclick = toMenu;
 $('res').onclick = resume; $('pauseB').onclick = pause; $('spB').addEventListener('pointerdown', e => { e.preventDefault(); star(); });
 hooks.pauseMenu = () => { $('pausM').textContent = `${lib.pick.name}, ${mm(Math.max(0, app.now))} in. ${app.G.score.toLocaleString()} so far.`; show('paus'); };
@@ -82,12 +109,23 @@ $('fixB').onclick = () => { S.inp = Math.max(-100, Math.min(200, S.inp + fixBy))
 
 /* ---------- glove box: everything stored on this device ---------- */
 const note = t => { $('libM').textContent = t; };
+let card = null;                                            // the details being edited: { s, form }. The form itself is kept, so a redraw doesn't lose what was typed.
+function details(s) {
+  const field = (k, n) => { const i = el('input', { type: 'text', name: k, value: (k === 'genre' ? tidy(s[k]) : s[k]) || '', maxLength: 80, autocomplete: 'off' }); if (k === 'genre') i.setAttribute('list', 'genres'); return el('label', {}, n, i); };
+  const form = el('form', { className: 'details', async onsubmit(e) {
+    e.preventDefault(); const v = Object.fromEntries(new FormData(form)); s.name = v.name.trim() || s.name; s.artist = v.artist.trim(); s.genre = v.genre.trim(); card = null; let t = `Saved the details of ${s.name}.`;
+    try { await store(s); } catch { t = 'Changed for now, but this browser could not save it for next time.'; } drawn = ''; drawMenu(); drawLib(t);
+  } }, field('name', 'Title'), field('artist', 'Artist'), field('genre', 'Genre'), el('button', { textContent: 'Save details' }));
+  return { s, form };
+}
 async function drawLib(t) {
   const sp = await space(); if (!t) note(sp.text); else note(t);
-  $('mine').replaceChildren(...mine().map(s => el('div', { className: 'item' }, el('span', {}, el('b', { textContent: s.name }), el('small', { textContent: (s.artist || 'Unknown artist') + (s.size ? ', ' + mb(s.size) : '') })),
-    ...(s.mk ? [el('button', { textContent: 'Edit', onclick() { studio.open(s, m => { toMenu(); msg(m); }); } })] : []),
+  $('genres').replaceChildren(...[...new Set(['Blues', 'Country', 'Disco', 'Funk', 'Metal', 'Pop', 'Punk', 'Rock', 'Soul', ...lib.songs.map(s => tidy(s.genre)).filter(Boolean)])].sort().map(g => el('option', { value: g })));
+  $('mine').replaceChildren(...arrange(mine(), S.sort).flatMap(g => g.songs).map(s => el('div', { className: 'item' }, el('span', {}, el('b', { textContent: s.name }), el('small', { textContent: [s.artist || NONE.artist, tidy(s.genre) || NONE.genre, s.size ? mb(s.size) : ''].filter(Boolean).join(', ') })),
+    el('button', { textContent: 'Details', onclick() { card = card && card.s === s ? null : details(s); drawLib($('libM').textContent); } }),
+    ...(s.mk ? [el('button', { textContent: 'Edit notes', onclick() { studio.open(s, m => { toMenu(); msg(m); }); } })] : []),
     el('button', { textContent: 'Save file', onclick() { give([s], fileName(s.name) + '.zip', this); } }),
-    el('button', { textContent: 'Remove', onclick() { if (this.textContent === 'Remove') { this.textContent = 'Sure?'; setTimeout(() => { this.textContent = 'Remove'; }, 4000); } else remove(s); } }))));
+    el('button', { textContent: 'Remove', onclick() { if (this.textContent === 'Remove') { this.textContent = 'Sure?'; setTimeout(() => { this.textContent = 'Remove'; }, 4000); } else remove(s); } }), ...(card && card.s === s ? [card.form] : []))));
   $('bakB').disabled = !mine().length; drawRoad(sp); drawJobs();
 }
 let packed = null;                                          // a finished file waiting for the tap that iPads insist on
@@ -204,7 +242,7 @@ const TABS = {
       return [el('p', { className: 'lab', textContent: p ? 'Guitar connected. Press its frets to test them.' : 'Connect a guitar and press any button on it, or test the frets with the keyboard.' }), f]; } },
     line(['Map guitar buttons', 'mapB', () => { document.activeElement.blur(); lit.on = null; mapping = { i: 0, got: {} }; hooks.mapGot = mapGot; restPad(); $('mapM').textContent = MAPHELP; show('map'); mapStep(); }], ['Reset buttons', 'mapR', () => { setBind(null); drawSet(); }]),
     { draw: () => [el('p', { textContent: (S.keystrum ? 'Keyboard: hold F1 to F5 or A S D F G for the frets and strum with Enter or Space.' : 'Keyboard: F1 to F5 or A S D F G play the notes. No strumming needed.') + ' Shift is star power and Esc pauses. If your F keys change the volume or brightness, use the letters, or turn on Fn Lock. On a touch screen, tap the lanes.' }), el('p', { textContent: 'Drums: F1 to F4 or A S D F hit the pads, and Space or Enter is the kick. On a touch screen the kick is the lane on the right. On a guitar, strum for the kick. On a drum kit, hit the pad of the same colour.' })] },
-    line(['Put every setting back to normal', 'dflt', function () { if (this.textContent !== 'Sure? Scores and songs stay') { this.textContent = 'Sure? Scores and songs stay'; return; } for (const k in DEFAULTS) if (!['best', 'stars', 'last', 'diff', 'part', 'bind'].includes(k)) S[k] = Array.isArray(DEFAULTS[k]) ? [...DEFAULTS[k]] : DEFAULTS[k]; save(); volumes(); size(); drawSet(); }])],
+    line(['Put every setting back to normal', 'dflt', function () { if (this.textContent !== 'Sure? Scores and songs stay') { this.textContent = 'Sure? Scores and songs stay'; return; } for (const k in DEFAULTS) if (!['best', 'stars', 'last', 'diff', 'part', 'sort', 'bind'].includes(k)) S[k] = Array.isArray(DEFAULTS[k]) ? [...DEFAULTS[k]] : DEFAULTS[k]; save(); volumes(); size(); drawSet(); }])],
 };
 let tab = 'Play';
 function drawSet() {

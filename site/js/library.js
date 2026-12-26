@@ -33,11 +33,11 @@ export async function loadLibrary() {
   let rows = []; try { rows = await db('readonly', o => o.getAll()) || []; } catch {}
   for (const s of rows) {
     if (lib.songs.some(o => o.id === s.id)) continue;
-    try { s.chart = readChart(s); lib.songs.push(s); if (s.files[0].data) store(s).catch(() => {}); } catch (e) { console.warn('Skipped a saved song', s.id, e); }
+    try { s.chart = readChart(s); s.genre ??= plain(s.chart.genre); lib.songs.push(s); if (s.files[0].data) store(s).catch(() => {}); } catch (e) { console.warn('Skipped a saved song', s.id, e); }
   }
   const last = lib.songs.find(s => s.id === S.last); choose(last || lib.pick); lib.onChange();
 }
-const row = s => ({ id: s.id, name: s.name, artist: s.artist, text: s.text, mid: s.mid, delay: s.delay, near: s.near, mk: s.mk, size: s.size, src: s.src, files: s.files.map(f => ({ name: f.name })) });
+const row = s => ({ id: s.id, name: s.name, artist: s.artist, genre: s.genre, text: s.text, mid: s.mid, delay: s.delay, near: s.near, mk: s.mk, size: s.size, src: s.src, files: s.files.map(f => ({ name: f.name })) });
 export async function store(s) {
   if (s.files[0].data) {
     s.size = s.files.reduce((n, f) => n + f.data.byteLength, 0);
@@ -89,7 +89,7 @@ export async function addSong(meta, files, fallback, src) {
   if (c) s.text = new TextDecoder().decode(c.data); else s.mid = m.data;
   try { s.chart = readChart(s); } catch { throw Error('the notes could not be read'); }
   if (!Object.keys(s.chart.parts).length) throw Error('it has no five-fret guitar, bass or drum part');
-  s.name = plain(meta.name) || s.chart.name || fallback; s.artist = plain(meta.artist) || s.chart.artist;
+  s.name = plain(meta.name) || s.chart.name || fallback; s.artist = plain(meta.artist) || s.chart.artist; s.genre = plain(meta.genre) || plain(s.chart.genre);
   if (!src) for (const o of lib.songs) o.buf = null;
   try { s.buf = await decode(au2, partOf(s)); } catch { throw Error(/\.(ogg|opus)$/i.test(au2[0].name) ? 'this browser cannot play its Ogg or Opus audio. Updating iPadOS may fix that' : 'its audio could not be read'); }
   lib.songs.push(s); if (src) s.buf = null; else choose(s);   // a finished download shouldn't change what you had picked
@@ -126,7 +126,7 @@ export async function pack(list) {
   const out = [], idx = []; let i = 0;
   for (const s of list) {
     const dir = `${++i} ${fileName(s.name)}/`, files = await audioOf(s);
-    idx.push({ id: s.id, name: s.name, artist: s.artist, delay: s.delay, near: s.near, mk: s.mk, src: s.src, dir, mid: !!s.mid, files: files.map(f => f.name) });
+    idx.push({ id: s.id, name: s.name, artist: s.artist, genre: s.genre, delay: s.delay, near: s.near, mk: s.mk, src: s.src, dir, mid: !!s.mid, files: files.map(f => f.name) });
     out.push([dir + (s.mid ? 'notes.mid' : 'notes.chart'), s.mid || s.text]); for (const f of files) out.push([dir + f.name, f.data]);
   }
   return zip([['passenger-shred.json', JSON.stringify({ v: 1, songs: idx, best: S.best, stars: S.stars })], ...out]);
@@ -136,10 +136,10 @@ async function restore(z) {
   const j = JSON.parse(new TextDecoder().decode(z.get('passenger-shred.json'))), names = []; let skip = 0, kept = true;
   for (const x of j.songs) {
     if (lib.songs.some(o => o.id === x.id)) { skip++; continue; }
-    const c = z.get(x.dir + (x.mid ? 'notes.mid' : 'notes.chart')), s = { id: x.id, name: x.name, artist: x.artist, delay: x.delay, near: x.near, mk: x.mk, src: x.src, files: x.files.map(f => ({ name: f, data: z.get(x.dir + f) })) };
+    const c = z.get(x.dir + (x.mid ? 'notes.mid' : 'notes.chart')), s = { id: x.id, name: x.name, artist: x.artist, genre: x.genre, delay: x.delay, near: x.near, mk: x.mk, src: x.src, files: x.files.map(f => ({ name: f, data: z.get(x.dir + f) })) };
     if (!c || s.files.some(f => !f.data)) continue;
     if (x.mid) s.mid = c; else s.text = new TextDecoder().decode(c);
-    s.chart = readChart(s); lib.songs.push(s); names.push(s.name); try { await store(s); } catch { kept = false; }
+    s.chart = readChart(s); s.genre ??= plain(s.chart.genre); lib.songs.push(s); names.push(s.name); try { await store(s); } catch { kept = false; }
   }
   for (const k in j.best || {}) S.best[k] = Math.max(S.best[k] || 0, j.best[k]);
   for (const k in j.stars || {}) S.stars[k] = Math.max(S.stars[k] || 0, j.stars[k]);

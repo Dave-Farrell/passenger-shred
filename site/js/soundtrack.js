@@ -17,7 +17,7 @@ const DD = (() => {
     [[0,1,27,1],[1,1,29,2],[2,2,31,4],[4,1,29,2],[5,1,31,4],[6,2,34,8],[8,8,36,16]]];
   const R = [0, 8, 3, 10];
   return {
-    id: 'builtin', name: 'Dust Devil Boogie', place: 'mojave', bpm: 132, tone: { drive: 7, lp: 3400 }, star: [2, 10, 18, 24, 30],
+    id: 'builtin', name: 'Dust Devil Boogie', genre: 'Rock', place: 'mojave', bpm: 132, tone: { drive: 7, lp: 3400 }, star: [2, 10, 18, 24, 30],
     sections: {
       V: { bars: [A1, A2, A1, A2], roots: [0, 0, 0, 0], drums: 'boogie', bass: 'eighth' },
       W: { bars: [A1, A2, B1, B2], roots: [0, 0, 5, 5], drums: 'boogie', bass: 'eighth' },
@@ -32,7 +32,7 @@ const DD = (() => {
 /* ---------- Sunset Strip Strut: funk in E minor ---------- */
 const chop = (r, m) => [[0,3,r,m],[3,3,r,m],[6,2,r,m],[10,2,r,m],[12,4,r,m]];
 const SS = {
-  id: 'ost-strut', name: 'Sunset Strip Strut', place: 'malibu', bpm: 112, tone: { drive: 3.2, lp: 4200 }, star: [2, 8, 14, 20, 28],
+  id: 'ost-strut', name: 'Sunset Strip Strut', genre: 'Funk', place: 'malibu', bpm: 112, tone: { drive: 3.2, lp: 4200 }, star: [2, 8, 14, 20, 28],
   sections: {
     V: { lanes: { 12: 1, 15: 2, 17: 4, 19: 8, 21: 8, 22: 16, 24: 16 }, roots: [0, 0, 5, 5], drums: 'funk', bass: 'funk', pad: ['keys', [[12, 15, 19, 22], [12, 15, 19, 22], [12, 16, 19, 22], [12, 16, 19, 22]]],
       bars: [[[0,2,12],[3,1,15],[4,2,17],[7,1,12],[8,2,22],[10,1,19],[11,1,17],[12,2,15],[14,2,12]],
@@ -55,7 +55,7 @@ const SS = {
 const off = (r, m) => [[0,3,r,m],[4,2,r,m],[7,2,r,m],[10,2,r,m],[12,3,r,m]];
 const minorRide = ['strings', [[12, 15, 19], [12, 16, 19], [12, 16, 19], [12, 15, 19]]];
 const BB = {
-  id: 'ost-biscayne', name: 'Biscayne Boulevard', place: 'miami', bpm: 122, tone: { drive: 2.6, lp: 4600 }, star: [6, 10, 18, 26, 34],
+  id: 'ost-biscayne', name: 'Biscayne Boulevard', genre: 'Disco', place: 'miami', bpm: 122, tone: { drive: 2.6, lp: 4600 }, star: [6, 10, 18, 26, 34],
   sections: {
     I: { lanes: { 17: 1, 20: 2 }, roots: [5, 5, 5, 5], drums: 'disco', bass: 'octave',
       bars: [[[0,4,17],[8,4,17]], [[0,4,17],[8,2,17],[12,2,20]], [[0,4,17],[8,4,17]], [[0,2,17],[4,2,20],[8,2,17],[12,2,20]]] },
@@ -81,7 +81,7 @@ const arp = (a, b, c, d) => [[0,2,a,1],[2,2,b,2],[4,2,c,4],[6,2,d,8],[8,2,c,4],[
 const long = (r, m) => [[0,6,r,m],[6,2,r,m],[8,6,r,m],[14,2,r,m]];
 const night = ['strings', [[12, 15, 19], [12, 16, 19], [12, 16, 19], [12, 16, 19]]];
 const MD = {
-  id: 'ost-mulholland', name: 'Mulholland After Dark', place: 'mulholland', bpm: 92, tone: { drive: 4.5, lp: 3000 }, star: [2, 8, 14, 18, 24],
+  id: 'ost-mulholland', name: 'Mulholland After Dark', genre: 'Soft Rock', place: 'mulholland', bpm: 92, tone: { drive: 4.5, lp: 3000 }, star: [2, 8, 14, 18, 24],
   sections: {
     V: { roots: [10, 8, 6, 5], drums: 'slow', bass: 'slow', pad: night,
       bars: [arp(10, 17, 22, 25), arp(8, 15, 20, 24), arp(6, 13, 18, 22), [[0,2,5,1],[2,2,12,2],[4,2,17,4],[6,2,21,8],[8,2,24,16],[10,2,21,8],[12,4,17,4]]] },
@@ -157,7 +157,7 @@ function drumPart(def, bars, d) {
 export const SOUNDTRACK = [SS, BB, MD, DD].map(def => {
   const { bars, ev } = expand(def), low = bassLine(bars), parts = { guitar: {}, bass: {}, drums: {} }, beat = 60 / def.bpm;
   for (let d = 0; d < 4; d++) { parts.guitar[d] = thin(def, ev, d); parts.bass[d] = thin(def, low, d); parts.drums[d] = drumPart(def, bars, d); }
-  return { id: def.id, name: def.name, artist: 'Original soundtrack', place: def.place, ost: { def, bars, ev }, secs: bars.length * beat * 4, chart: { parts, diffs: parts.guitar, beats: Array.from({ length: bars.length * 4 + 4 }, (_, i) => i * beat) } };
+  return { id: def.id, name: def.name, artist: 'Original soundtrack', genre: def.genre, place: def.place, ost: { def, bars, ev }, secs: bars.length * beat * 4, chart: { parts, diffs: parts.guitar, beats: Array.from({ length: bars.length * 4 + 4 }, (_, i) => i * beat) } };
 });
 
 /* ---------- recording: hand the score to the synthesizer in the background and wait for the samples ---------- */

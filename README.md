@@ -23,6 +23,7 @@ To keep songs on your own site and download them on the road, put `.sng` or `.zi
 
 - **Keyboard:** hold F1 to F5 or A S D F G (1 to 5 also work) for the frets and strum with Enter or Space. Shift is star power, Esc pauses. If your F keys change the volume or brightness, use the letters or turn on Fn Lock.
 - **Touch:** tap the lanes.
+- **Your songs:** sort them A to Z, by artist or by genre, and search once you have more than ten. On a keyboard, the up and down arrows move through the list and Enter plays. If a song has the wrong title, artist or genre, fix it in the Glove box under Details.
 - **Bass and drums:** pick Guitar, Bass or Drums above the difficulty. The four original songs have all three, and so do your own songs if their files include them. For drums, F1 to F4 or A S D F hit the pads and Space or Enter is the kick. On a touch screen the kick is the lane on the right.
 - **Combos:** long runs without a miss bring out stars, stripes and sunbeams. Keep one going and the game calls you a Key Board Warrior. You can turn this off under Settings, Picture.
 - **Guitar:** hold the frets and strum. If yours acts as a keyboard, leave "Strum on a keyboard" on in Settings.

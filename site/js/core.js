@@ -24,7 +24,7 @@ export const DEFAULTS = {
   win: 1, rate: 1, lefty: false,
   band: 1, gtr: 1, fxv: .5,
   place: 'auto', qual: 'auto', still: false, grain: true, combo: true, fast: true, fps: false,
-  stars: {}, last: null,
+  stars: {}, last: null, sort: 'title',
 };
 export const S = { ...DEFAULTS };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}

@@ -20,7 +20,7 @@ function rowsFrom(raw, mk) {
   out.forEach((r, i) => { const q = out[i + 1]; if (q) r.n = Math.min(r.n, q.k - r.k - 24); if (r.n < 72) r.n = 0; }); return out;
 }
 export function chartText(s) {
-  const mk = s.mk, rows = rowsFrom(mk.raw, mk), L = [`[Song]\n{\n  Name = "${clean(s.name)}"\n  Artist = "${clean(s.artist)}"\n  Offset = 0\n  Resolution = 192\n  MusicStream = "${clean(s.files[0].name)}"\n}\n[SyncTrack]\n{\n  0 = TS 4\n  0 = B ${Math.round(6e4 / mk.ph)}\n  192 = B ${Math.round(mk.bpm * 1000)}\n}\n[Events]\n{\n}`];
+  const mk = s.mk, rows = rowsFrom(mk.raw, mk), L = [`[Song]\n{\n  Name = "${clean(s.name)}"\n  Artist = "${clean(s.artist)}"\n${s.genre ? `  Genre = "${clean(s.genre)}"\n` : ''}  Offset = 0\n  Resolution = 192\n  MusicStream = "${clean(s.files[0].name)}"\n}\n[SyncTrack]\n{\n  0 = TS 4\n  0 = B ${Math.round(6e4 / mk.ph)}\n  192 = B ${Math.round(mk.bpm * 1000)}\n}\n[Events]\n{\n}`];
   [384, 192, 96, 1].forEach((gap, d) => {
     let last = -1e4; const ev = [];
     for (const r of rows) { if (r.k - last < gap) continue; last = r.k; const m = d < 2 && r.m ? 1 << Math.min(top1(r.m), d + 2) : r.m; if (!m) ev.push([r.k, `N 7 ${r.n}`]); for (let f = 0; f < 5; f++) if (m >> f & 1) ev.push([r.k, `N ${f} ${r.n}`]); }

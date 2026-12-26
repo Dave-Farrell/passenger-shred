@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Passenger Shred</title>
-<meta name="claude:search" content="A five-fret guitar rhythm game played in the browser, styled as a 1970s road movie. Colored notes roll down a sunset highway past palm trees and the player hits them in time by touch, keyboard or guitar controller. Songs are 8-track tapes on a walnut dashboard. It has four original songs with guitar, bass and drum parts, four difficulties, lag calibration, button mapping, song storage, loads .sng, .zip, .chart and .mid songs, and turns any audio file into a playable song. Similar to Guitar Hero or Clone Hero.">
+<meta name="claude:search" content="A five-fret guitar rhythm game played in the browser, styled as a 1970s road movie. Colored notes roll down a sunset highway past palm trees and the player hits them in time by touch, keyboard or guitar controller. Songs are listed on a cream track card on a walnut dashboard, sorted by title, artist or genre. It has four original songs with guitar, bass and drum parts, four difficulties, lag calibration, button mapping, song storage, loads .sng, .zip, .chart and .mid songs, and turns any audio file into a playable song. Similar to Guitar Hero or Clone Hero.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -29,8 +29,8 @@
         <button class="go" id="play">Play</button>
       </div>
       <div class="shelf">
-        <input type="search" id="find" placeholder="Find a song" aria-label="Find a song" hidden>
-        <div id="list"></div>
+        <div class="sortbar"><div class="keys" id="sorts" role="group" aria-label="Sort songs by"></div><input type="search" id="find" placeholder="Find a song" aria-label="Find a song" hidden></div>
+        <div id="list" role="group" aria-label="Songs"></div>
       </div>
     </div>
     <nav>
@@ -46,7 +46,7 @@
   <div class="cols">
     <div>
       <h3>Your songs</h3><p id="libM" role="status"></p>
-      <div id="mine"></div>
+      <div id="mine"></div><datalist id="genres"></datalist>
       <div class="row"><button id="add2">Add songs</button><button id="bakB">Save all as one file</button><button id="rstB">Load a backup</button></div>
     </div>
     <div>
