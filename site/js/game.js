@@ -83,12 +83,14 @@ function update(t, dt) {
 
 /* ---------- bindings ---------- */
 export const DEFB = {
-  g0: [{ k: 'F1' }, { k: 'Digit1' }, { b: 0 }], g1: [{ k: 'F2' }, { k: 'Digit2' }, { b: 1 }], g2: [{ k: 'F3' }, { k: 'Digit3' }, { b: 3 }], g3: [{ k: 'F4' }, { k: 'Digit4' }, { b: 2 }], g4: [{ k: 'F5' }, { k: 'Digit5' }, { b: 4 }],
+  g0: [{ k: 'F1' }, { k: 'KeyA' }, { k: 'Digit1' }, { b: 0 }], g1: [{ k: 'F2' }, { k: 'KeyS' }, { k: 'Digit2' }, { b: 1 }], g2: [{ k: 'F3' }, { k: 'KeyD' }, { k: 'Digit3' }, { b: 3 }],
+  g3: [{ k: 'F4' }, { k: 'KeyF' }, { k: 'Digit4' }, { b: 2 }], g4: [{ k: 'F5' }, { k: 'KeyG' }, { k: 'Digit5' }, { b: 4 }],
   up: [{ k: 'Enter' }, { k: 'NumpadEnter' }, { k: 'ArrowUp' }, { b: 12 }], down: [{ k: 'Space' }, { k: 'ArrowDown' }, { b: 13 }], star: [{ k: 'ShiftRight' }, { k: 'ShiftLeft' }, { b: 8 }], pause: [{ k: 'Escape' }, { b: 9 }],
 };
 let bind = S.bind || DEFB;
-// A guitar mapped before the keys changed keeps its buttons and gains the new keys. Strumming is looked up before star power, so an old Space there does no harm.
-if (S.bind) for (const a in DEFB) for (const x of DEFB[a]) if (x.k && !(bind[a] || (bind[a] = [])).some(y => y.k === x.k)) bind[a].push(x);
+/* A guitar mapped before the keys changed keeps its buttons and gains the new keys, except any key it already uses for something else:
+   a guitar that acts as a keyboard may strum with a letter. Space is the exception, because it used to be star power on every keyboard. */
+if (S.bind) for (const a in DEFB) for (const x of DEFB[a]) if (x.k && !Object.keys(bind).some(o => bind[o].some(y => y.k === x.k) && !(o === 'star' && x.k === 'Space'))) (bind[a] || (bind[a] = [])).push(x);
 /* The key for each fret, painted on the road for keyboard players. */
 const nameKeys = () => { app.keys = [0, 1, 2, 3, 4].map(f => { const l = bind['g' + f].filter(x => x.k); return ((l.find(x => /^F\d$/.test(x.k)) || l[0] || {}).k || '').replace(/^(Key|Digit)/, ''); }).map(k => k.length < 3 ? k : ''); }; nameKeys();
 export function setBind(b) { S.bind = b; bind = b || DEFB; padWas = {}; nameKeys(); save(); }

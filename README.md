@@ -21,7 +21,7 @@ To keep songs on your own site and download them on the road, put `.sng` or `.zi
 
 ## Controls
 
-- **Keyboard:** hold F1 to F5 (or 1 to 5) for the frets and strum with Enter or Space. Shift is star power, Esc pauses. If your F keys change the volume or brightness, turn on Fn Lock or use 1 to 5.
+- **Keyboard:** hold F1 to F5 or A S D F G (1 to 5 also work) for the frets and strum with Enter or Space. Shift is star power, Esc pauses. If your F keys change the volume or brightness, use the letters or turn on Fn Lock.
 - **Touch:** tap the lanes.
 - **Guitar:** hold the frets and strum. If yours acts as a keyboard, leave "Strum on a keyboard" on in Settings.
 
