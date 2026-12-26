@@ -14,7 +14,7 @@ export function stayAwake(on) { try { if (on) navigator.wakeLock.request('screen
 export function begin(song, notes, at, rate, mode) {
   notes = notes.map(n => ({ ...n, st: 0, held: false, paid: 0 })); const ph = {}; for (const n of notes) if (n.sp >= 0) ph[n.sp] = (ph[n.sp] || 0) + 1;
   const last = notes[notes.length - 1];
-  app.G = { song, mode, notes, rate, cur: 0, draw: 0, beat: 0, score: 0, streak: 0, best: 0, hit: 0, sp: 0, spOn: false, ph, pend: 0, lastHopo: -9, sus: null, err: [], grades: {}, word: null, count: 0, fr: 0, ft: 0, slow: 0, stem: mode === 'play' && !!song.buf.gtr,
+  app.G = { song, mode, notes, rate, cur: 0, draw: 0, beat: 0, score: 0, streak: 0, best: 0, hit: 0, sp: 0, spOn: false, ph, pend: 0, hold: 0, held: 0, lastHopo: -9, sus: null, err: [], grades: {}, word: null, count: 0, fr: 0, ft: 0, slow: 0, stem: mode === 'play' && !!song.buf.gtr,
     end: Math.max(last && mode === 'play' ? last.t + last.len + 2 : 0, duration(song.buf)) };
   playSong(song.buf, at, rate, 2.6);
   const G = app.G; while (G.cur < notes.length && notes[G.cur].t < at) G.cur++;
@@ -55,11 +55,11 @@ function strum(t) {
   if (G.pend) wrong(); G.pend = t || 1e-6;                  // frets may land a moment after the strum: wait before calling it a miss
 }
 function wrong() { if (app.now > 0) clackNow(); breakStreak(); }
-function fretsChanged(t, pressed) {
+function fretsChanged(t, pressed, need) {
   const G = app.G; if (G.sus && !fits(G.sus, app.held)) { G.sus.held = false; G.sus = null; }
   if (G.pend) { const i = find(t, n => fits(n, app.held)); if (i >= 0) return hit(i, t); }
-  if (S.strum) { const n = G.notes[G.cur]; if (n && Math.abs(n.t - t) <= win() && fits(n, app.held) && (n.tap || n.hopo && G.streak > 0)) { hit(G.cur, t); G.lastHopo = t; } }
-  else if (pressed) tapHit(t, pressed, app.held);
+  if (need) { const n = G.notes[G.cur]; if (n && Math.abs(n.t - t) <= win() && fits(n, app.held) && (n.tap || n.hopo && G.streak > 0)) { hit(G.cur, t); G.lastHopo = t; } }
+  else if (pressed) { tapHit(t, pressed, app.held); G.lastHopo = t; }
 }
 /* Touch and no-strum play: pressing the lane plays the note. */
 function tapHit(t, bit, h) { const i = find(t, n => (n.m & bit || !n.m) && (h & n.m) === n.m); if (i >= 0) hit(i, t); else if (find(t, n => n.m & bit) < 0 && app.now > 0) wrong(); }
@@ -71,9 +71,10 @@ function update(t, dt) {
     if (G.mode === 'prev') { while (G.cur < G.notes.length && G.notes[G.cur].t <= t) { const n = G.notes[G.cur++]; n.st = 1; n.held = true; G.sus = n.len ? n : null; for (let f = 0; f < 5; f++) if (n.m >> f & 1 || !n.m) app.fx[f] = performance.now(); } if (G.sus && t > G.sus.t + G.sus.len) G.sus = null; }
     if (t > G.end) hooks.stopStudio(); return;
   }
-  // After a hitch, presses made during it may still be waiting to be read. Give them one frame before calling anything missed.
-  G.wait = dt > .05 && !G.wait;
-  const w = win(); while (!G.wait && G.cur < G.notes.length) { const n = G.notes[G.cur]; if (n.st) { G.cur++; continue; } if (n.t < t - w) { miss(n); G.cur++; } else break; }
+  // After a hitch, presses made during it may still be waiting to be read. Hold off calling anything missed for a
+  // tenth of a second (counting frames is no good: two can be drawn back to back), or about half a second if it stays slow.
+  if (dt > .05 && G.held < .4) G.hold = .1; else G.hold -= dt; G.held = G.hold > 0 ? G.held + dt : 0;
+  const w = win(); while (G.hold <= 0 && G.cur < G.notes.length) { const n = G.notes[G.cur]; if (n.st) { G.cur++; continue; } if (n.t < t - w) { miss(n); G.cur++; } else break; }
   if (G.pend && t - G.pend > .06) { G.pend = 0; wrong(); }
   if (G.sus) { const n = G.sus, e = Math.min(t, n.t + n.len); if (e - n.t > n.paid) { G.score += Math.round((e - n.t - n.paid) * 60 * mult()); n.paid = e - n.t; } if (t >= n.t + n.len) G.sus = null; }
   if (G.spOn) { G.sp -= dt / 15; if (G.sp <= 0) { G.sp = 0; G.spOn = false; } }
@@ -86,31 +87,35 @@ export const DEFB = {
   up: [{ k: 'ArrowUp' }, { b: 12 }], down: [{ k: 'ArrowDown' }, { k: 'Enter' }, { b: 13 }], star: [{ k: 'Space' }, { b: 8 }], pause: [{ k: 'Escape' }, { b: 9 }],
 };
 let bind = S.bind || DEFB;
-export function setBind(b) { S.bind = b; bind = b || DEFB; padWas = {}; save(); }
+/* The letter for each fret, painted on the road for keyboard players. */
+const nameKeys = () => { app.keys = [0, 1, 2, 3, 4].map(f => ((bind['g' + f].find(x => x.k) || {}).k || '').replace(/^(Key|Digit)/, '')).map(k => k.length === 1 ? k : ''); }; nameKeys();
+export function setBind(b) { S.bind = b; bind = b || DEFB; padWas = {}; nameKeys(); save(); }
 
 /* ---------- input ----------
    Every press carries the time it really happened (its own timestamp), not the time this code got round to it. */
 const when = ts => { const n = performance.now(), d = n - ts; return d >= 0 && d < 400 ? ts : n; };
 export const lit = { mask: 0, on: null };                   // live fret display for the settings screen
-function act(a, on, ms) {
+function act(a, on, ms, key) {
   if (lit.on) { const b = { up: 32, down: 32, star: 64, pause: 128 }[a] || 1 << a[1]; lit.mask = on ? lit.mask | b : lit.mask & ~b; lit.on(lit.mask); }
   if (hooks.calTap) { if (on) hooks.calTap(ms); return; }
   if (hooks.tapGot) { if (on) hooks.tapGot(ms); return; }
   if (app.state !== 'play') { if (on && a === 'pause' && app.state === 'pause') resume(); return; }
   sync(); if (app.G.mode !== 'play') { if (on && a === 'pause') pause(); else if (app.G.mode === 'rec') hooks.recKey(a, on, songAt(ms)); return; }
-  actPlay(a, on, judge(ms));
+  actPlay(a, on, judge(ms), key ? S.kstrum : S.strum);
 }
-function actPlay(a, on, t) {
-  if (a[0] === 'g') { const b = 1 << a[1], o = app.held; app.held = on ? o | b : o & ~b; if (app.held !== o) fretsChanged(t, on ? b : 0); }
-  else if (on) { if (a === 'star') star(); else if (a === 'pause') pause(); else if (S.strum) strum(t); }
+/* need: must this player strum? Guitars do unless told otherwise. On a keyboard the fret keys play the notes themselves,
+   and a strum key is welcome but never punished, so both ways of playing work without finding a setting first. */
+function actPlay(a, on, t, need) {
+  if (a[0] === 'g') { const b = 1 << a[1], o = app.held; app.held = on ? o | b : o & ~b; if (app.held !== o) fretsChanged(t, on ? b : 0, need); }
+  else if (on) { if (a === 'star') star(); else if (a === 'pause') pause(); else if (need) strum(t); else if (t - app.G.lastHopo > .08) { const i = find(t, n => fits(n, app.held)); if (i >= 0) hit(i, t); } }
 }
 const downKeys = new Set(), who = f => { for (const a in bind) if (bind[a].some(f)) return a; }, typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox';
 addEventListener('keydown', e => {
   if (hooks.mapGot) { e.preventDefault(); if (!e.repeat) hooks.mapGot({ k: e.code || e.key }); return; }
   const c = e.code || e.key, a = who(x => x.k === c); if (!a || typing(e) || (app.state !== 'play' && !hooks.calTap && !hooks.tapGot && a !== 'pause' && !lit.on)) return;
-  if (app.state === 'play' || hooks.calTap || hooks.tapGot) e.preventDefault(); if (downKeys.has(c)) return; downKeys.add(c); act(a, true, when(e.timeStamp));
+  if (app.state === 'play' || hooks.calTap || hooks.tapGot) e.preventDefault(); if (downKeys.has(c)) return; downKeys.add(c); act(a, true, when(e.timeStamp), true);
 });
-addEventListener('keyup', e => { const c = e.code || e.key; if (!downKeys.delete(c)) return; const a = who(x => x.k === c); if (a) act(a, false, when(e.timeStamp)); });
+addEventListener('keyup', e => { const c = e.code || e.key; if (!downKeys.delete(c)) return; const a = who(x => x.k === c); if (a) act(a, false, when(e.timeStamp), true); });
 
 let padWas = {}, rest = null; export const restPad = () => { rest = null; };
 const axOn = (x, v) => x.d ? Math.abs(v - x.v) < .15 : x.v > 0 ? v > .5 : v < -.5;

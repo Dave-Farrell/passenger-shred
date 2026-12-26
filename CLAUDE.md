@@ -33,14 +33,14 @@ Service workers and Home Screen offline use need HTTPS (localhost is exempt).
 - **Clock:** `songAt(ms)` turns a `performance.now()` time into song time. `sync()` eases that clock onto `AudioContext.currentTime`. Never time notes from frames.
 - **Two offsets:** `S.off` (lag correction, moves notes and judging, set by the lag test) and `S.inp` (hit timing, judging only through `judge()`, set by "Fix my timing"). Keep them separate: a correction that also moved the notes would never settle for someone playing by eye. `S.offs` remembers `S.off` per output (speaker, wired, Bluetooth).
 - **Hit window:** `WINDOWS`, 120/90/60 ms each way in real time, scaled by practice speed in `win()`.
-- **Input:** key, touch and gamepad events use their own timestamps; gamepads are polled every 4 ms. Bindings are in `DEFB`. After a frame hitch, `update()` waits one frame before counting misses, so presses made during the hitch are read first.
+- **Input:** key, touch and gamepad events use their own timestamps; gamepads are polled every 4 ms. Bindings are in `DEFB`. After a frame hitch, `update()` holds off counting misses for 0.1 s (about 0.5 s if frames stay slow), so presses made during the hitch are read first. Guitars must strum (`S.strum`). Keyboards need not (`S.kstrum` is off): the fret keys play the notes, and a strum key also works. The key letters are painted on the road where there is a mouse or trackpad.
 - **Drawing:** one 2D canvas. Backdrop, palms, notes and score panel are painted once and stamped. Avoid adding paths, gradients or text to the per-frame code. `draw()` is given the time one refresh ahead, because that is when the frame is seen. `pace()` lowers the resolution if frames run late.
 - **Modes:** `G.mode` is `play`, `rec` or `prev` (chart maker recording and preview).
 - **Memory:** one song is decoded at a time, and its stems are mixed to two buffers (guitar and band) as they decode.
 - **Soundtrack:** recorded by the worker on first use and kept in the `audio` store as `ost1:<id>`. Change the `ost1` prefix if the sound changes. `builtin` keeps the original's notes so old scores still count.
 - **Storage:** IndexedDB `pshred` v3. `songs` holds info and charts, `audio` holds audio by song id, `parts` holds pieces of unfinished downloads. Settings and best scores are in localStorage `pshred`. Changes must keep old libraries loading.
 - **Downloads:** 512 KB range requests, each saved as it lands, retried with growing delays, resumed on start. They hold still while a song is playing. Other sites must allow cross-origin requests.
-- **Offline:** the service worker installs all files or none, answers from the saved copy only, and never refreshes in the background. A new version waits for the player to accept it on the dashboard.
+- **Offline:** the service worker installs all files or none, answers from the saved copy only, and never refreshes in the background. If a save fails, `setup()` in `main.js` tries again with growing gaps and when the signal returns, never during a song, and keeps the files that arrived. A new version waits for the player to accept it on the dashboard.
 - **Backup:** a plain uncompressed zip with `passenger-shred.json` as the index.
 
 ## Songs

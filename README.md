@@ -19,6 +19,12 @@ After that the game never needs a connection. Everything it runs on, including y
 
 To keep songs on your own site and download them on the road, put `.sng` or `.zip` files in `site/songs`, run `python tools/stock-songs.py`, and upload the folder again. They then show up in the Glove box. Only do this with songs you have the right to share: anyone with the address can fetch them. Git ignores that folder on purpose, so this works on drag-and-drop hosts and not through GitHub Pages.
 
+## Controls
+
+- **Keyboard:** A S D F G (or 1 to 5) play the notes. Space is star power, Esc pauses.
+- **Touch:** tap the lanes.
+- **Guitar:** hold the frets and strum. If yours acts as a keyboard, turn on "Strum on a keyboard" in Settings.
+
 ## Lowest lag
 
 - Use the iPad's speaker or wired headphones. Bluetooth adds a delay no game can remove, only correct for.

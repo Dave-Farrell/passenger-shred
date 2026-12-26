@@ -6,6 +6,7 @@ const FILES = ['./', 'style.css', 'manifest.json', 'icon.png', 'js/core.js', 'js
 /* All or nothing: a new version is used only once every file of it is saved, so a dropped connection can never leave
    half of one version mixed with half of another. Each file is retried, because the first visit may be on bad wifi. */
 async function fetchFile(cache, f) {
+  if (await cache.match(f)) return;                          // kept from an earlier try at this same version
   for (let i = 0; ; i++) {
     try {
       const r = await fetch(f, { cache: 'reload' }); if (!r.ok) throw Error(f + ' ' + r.status);

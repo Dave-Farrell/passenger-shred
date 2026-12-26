@@ -112,6 +112,9 @@ function paint() {
   const pb = (H - hy) / (sy - hy), tri = (w, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(cx, hy); c.lineTo(cx + hw * w * pb, H); c.lineTo(cx - hw * w * pb, H); c.fill(); };
   tri(1.16, P.road[0]); tri(1.05, '#f6e7c4'); q = c.createLinearGradient(0, hy, 0, H); P.road.forEach((x, i) => q.addColorStop([0, .35, 1][i], x)); tri(1.02, q);
   if (mode === 'play') { c.strokeStyle = '#f6e7c4'; c.globalAlpha = .2; c.lineWidth = 2; for (let i = 0; i < 5; i++) { const x = (i - 2) * .4 * hw; c.beginPath(); c.moveTo(cx, hy); c.lineTo(cx + x * pb, H); c.stroke(); } c.globalAlpha = 1; }
+  if (mode === 'play' && app.keys && matchMedia('(any-hover:hover) and (any-pointer:fine)').matches) {   // which key plays which lane
+    const s = hw * .165; c.fillStyle = '#f6e7c4'; c.font = `700 ${Math.round(s * .5)}px ${getComputedStyle(document.body).fontFamily}`; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let f = 0; f < 5; f++) c.fillText(app.keys[f], X(f, 1), sy + s * 1.1);
+  }
   if (S.grain) {                                            // film grain, baked into the picture so it costs nothing per frame
     const t = blank(220, 220), x = t.getContext('2d'), im = x.createImageData(220, 220); for (let i = 0; i < im.data.length; i += 4) { const v = r() > .5 ? 255 : 0; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = r() * 17; }
     x.putImageData(im, 0, 0); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = c.createPattern(t, 'repeat'); c.fillRect(0, 0, bg.width, bg.height);
